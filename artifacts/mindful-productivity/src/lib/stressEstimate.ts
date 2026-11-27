@@ -74,6 +74,8 @@ export interface StressDayInput {
   journalMoodBefore?: number | null;
   /** Daily-plan mood, 1–5. Higher is better. */
   dailyPlanMood?: number | null;
+  /** Quick mood on the journal 2–10 scale. Used only when journal mood is absent. */
+  quickMood?: number | null;
   sleep?: SleepSignal | null;
   followThrough?: FollowThroughSignal | null;
   streak?: StreakSignal | null;
@@ -132,15 +134,37 @@ export function mapJournalMood(mood: number): number {
 
 /**
  * Prefer journal mood_after, else mood_before.
+ * A quick check-in mood is used only when journal mood is absent.
  * Daily-plan mood 1–5 is rescaled with score * 2 onto the 2–10 scale.
- * When both exist, average the two mapped values.
+ * When a journal-or-quick mood and a plan mood both exist, average them once.
  */
-export function mapMood(input: Pick<StressDayInput, "journalMoodAfter" | "journalMoodBefore" | "dailyPlanMood">): number | null {
+export function mapMood(
+  input: Pick<StressDayInput, "journalMoodAfter" | "journalMoodBefore" | "dailyPlanMood" | "quickMood">,
+): number | null {
   const journal = input.journalMoodAfter ?? input.journalMoodBefore ?? null;
-  const journalMapped = journal == null ? null : mapJournalMood(journal);
+  const primary = journal ?? input.quickMood ?? null;
+  const primaryMapped = primary == null ? null : mapJournalMood(primary);
   const planMapped = input.dailyPlanMood == null ? null : mapJournalMood(input.dailyPlanMood * 2);
-  if (journalMapped != null && planMapped != null) return clampScore((journalMapped + planMapped) / 2);
-  return journalMapped ?? planMapped;
+  if (primaryMapped != null && planMapped != null) return clampScore((primaryMapped + planMapped) / 2);
+  return primaryMapped ?? planMapped;
+}
+
+const FACTOR_KEY: Record<StressComponentName, string> = {
+  anxiety: "stress.factor.anxiety",
+  mood: "stress.factor.mood",
+  sleep: "stress.factor.sleep",
+  followThrough: "stress.factor.followThrough",
+  streak: "stress.factor.streak",
+  sentiment: "stress.factor.sentiment",
+};
+
+/** Rank present components by value × weight. Plain-language keys, not a diagnosis. */
+export function stressFactorKeys(estimate: { components?: StressEstimate["components"] }, limit = 3): string[] {
+  return (Object.entries(estimate.components ?? {}) as Array<[StressComponentName, StressComponentDetail]>)
+    .filter((entry): entry is [StressComponentName, StressComponentDetail] => Boolean(entry[1]))
+    .sort((a, b) => b[1].value * b[1].weight - a[1].value * a[1].weight)
+    .slice(0, limit)
+    .map(([name]) => FACTOR_KEY[name]);
 }
 
 /**
@@ -343,6 +367,7 @@ export interface AssembleSources {
     reframe?: string | null;
   }>;
   dailyPlanMood?: number | null;
+  quickMood?: number | null;
   sleep?: SleepSignal | null;
   plan?: { requiredCount: number; missedRequired: number } | null;
   intentions?: Array<{
@@ -422,6 +447,7 @@ export function assembleStressDay(localDate: string, sources: AssembleSources): 
     journalMoodAfter: latest?.moodAfter ?? null,
     journalMoodBefore: latest?.moodBefore ?? null,
     dailyPlanMood: sources.dailyPlanMood ?? null,
+    quickMood: sources.quickMood ?? null,
     sleep: sources.sleep ?? null,
     followThrough: {
       planExists: Boolean(sources.plan),

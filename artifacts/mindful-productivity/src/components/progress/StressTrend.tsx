@@ -1,6 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
 import { useLanguage } from "@/context/LanguageContext";
 import type { StressDayView } from "@/hooks/useStressCheck";
+import { stressFactorKeys } from "@/lib/stressEstimate";
+
+const ACTION_PATH: Record<string, string> = {
+  "stress.recommend.breathing": "/focus",
+  "stress.recommend.plan": "/daily-plan",
+  "stress.recommend.intention": "/practice?tab=intentions",
+  "stress.recommend.journal": "/practice?tab=journal",
+  "stress.recommend.sleep": "/sleep",
+  "stress.recommend.coach": "/coach",
+};
 
 const LEVEL_COLOR: Record<string, string> = {
   calm: "#8FA680",
@@ -14,14 +25,28 @@ export function StressTrend({
   isLoading,
   isError,
   onRetry,
+  todayDate,
+  onCheckIn,
 }: {
   days: StressDayView[];
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
+  todayDate?: string;
+  onCheckIn?: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const [, setLocation] = useLocation();
   const [range, setRange] = useState<7 | 30>(7);
+  const [selected, setSelected] = useState<StressDayView | null>(null);
+  useEffect(() => {
+    if (!selected) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelected(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
   const visible = days.slice(-range);
   const hasScore = visible.some((day) => day.score != null);
 
@@ -56,21 +81,68 @@ export function StressTrend({
       )}
       {!isLoading && !isError && hasScore && (
         <div className="mt-4 flex h-32 items-end gap-1" data-testid="stress-trend-chart">
-          {visible.map((day) => (
-            <div key={day.localDate} className="flex h-full flex-1 items-end">
-              <div
-                className="w-full rounded-md"
-                style={{
-                  height: day.score == null ? "4%" : `${Math.max(day.score, 6)}%`,
-                  background: day.score == null ? "#2D3A2E" : LEVEL_COLOR[day.level] ?? "#8FA680",
-                }}
-                title={day.score == null ? "" : String(day.score)}
-              />
-            </div>
-          ))}
+          {visible.map((day) => {
+            const scored = day.score != null;
+            return (
+              <button
+                key={day.localDate}
+                type="button"
+                data-testid={`stress-bar-${day.localDate}`}
+                aria-label={scored
+                  ? `${day.localDate} ${day.score} ${t(`stress.level.${day.level}`)}`
+                  : `${day.localDate} ${t("stress.bar.noEstimate")}`}
+                onClick={() => setSelected(day)}
+                className="flex h-full flex-1 items-end"
+              >
+                <span
+                  className={scored ? "w-full rounded-md" : "mx-auto h-0.5 w-1 rounded-full"}
+                  style={{
+                    height: scored ? `${Math.max(day.score ?? 0, 6)}%` : undefined,
+                    background: scored ? LEVEL_COLOR[day.level] ?? "#8FA680" : "#3A463C",
+                  }}
+                />
+              </button>
+            );
+          })}
         </div>
       )}
       <p className="mt-3 text-xs text-[#7A8A72]">{t("stress.card.disclaimer")}</p>
+      {selected && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 p-4" data-testid="stress-day-sheet" onClick={() => setSelected(null)}>
+          <div className="w-full max-w-md space-y-2 rounded-2xl border border-[#2D3A2E] bg-[#222822] p-5 text-start" role="dialog" onClick={(event) => event.stopPropagation()}>
+            <p className="text-sm text-[#A3B197] ltr-nums" dir="ltr">
+              {new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(new Date(`${selected.localDate}T12:00:00`))}
+            </p>
+            {selected.score == null ? (
+              <>
+                <p data-testid="stress-day-empty">{t("stress.day.noEstimate")}</p>
+                {selected.localDate === todayDate && onCheckIn && (
+                  <button type="button" onClick={onCheckIn} className="h-10 w-full rounded-xl bg-[#C8D5B9] text-sm font-bold text-[#0F120F]">
+                    {t("stress.checkin.open")}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="font-heading text-3xl ltr-nums tabular-nums" dir="ltr" data-testid="stress-day-score" style={{ color: LEVEL_COLOR[selected.level] }}>{selected.score}</p>
+                <p className="text-sm text-[#A3B197]">{t(`stress.level.${selected.level}`)} · {t(`stress.card.confidence.${selected.confidence}`)}</p>
+                {stressFactorKeys(selected).map((key) => (
+                  <p key={key} className="text-sm text-[#C8D5B9]" data-testid="stress-day-factor">{t(key)}</p>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  {selected.recommendationKeys.slice(0, 3).map((key) => (
+                    <button key={key} type="button" onClick={() => setLocation(ACTION_PATH[key] ?? "/progress")} className="rounded-full border border-[#2D3A2E] px-3 py-1 text-sm text-[#C8D5B9]">
+                      {t(key)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="text-xs text-[#7A8A72]">{t("stress.card.disclaimer")}</p>
+            <button type="button" onClick={() => setSelected(null)} className="text-sm text-[#7A8A72]">{t("stress.checkin.cancel")}</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

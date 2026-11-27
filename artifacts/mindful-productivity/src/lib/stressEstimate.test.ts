@@ -10,6 +10,7 @@ import {
   mapJournalMood,
   mapMood,
   mapSleep,
+  stressFactorKeys,
   STRESS_WEIGHTS,
   streakBrokeOn,
 } from "./stressEstimate";
@@ -38,6 +39,9 @@ describe("stress estimate components", () => {
     expect(mapJournalMood(2)).toBe(100);
     expect(mapMood({ journalMoodAfter: 10, dailyPlanMood: 1 })).toBe(50);
     expect(mapMood({ journalMoodBefore: 6, journalMoodAfter: null, dailyPlanMood: null })).toBe(mapJournalMood(6));
+    expect(mapMood({ journalMoodAfter: 10, quickMood: 2 })).toBe(0);
+    expect(mapMood({ quickMood: 2, dailyPlanMood: null })).toBe(100);
+    expect(mapMood({ quickMood: 10, dailyPlanMood: 1 })).toBe(50);
   });
 
   it("maps sleep from quality, energy, feeling, and a completed routine, with no duration", () => {
@@ -207,5 +211,18 @@ describe("local-date grouping", () => {
         breathingCompleted: false,
       }],
     }).anxietyChecks).toHaveLength(0);
+  });
+
+  it("ranks factor keys by value times weight", () => {
+    const keys = stressFactorKeys({
+      components: {
+        sleep: { value: 80, weight: 0.2 },
+        anxiety: { value: 40, weight: 0.3 },
+        streak: { value: 10, weight: 0.05 },
+      },
+    });
+    expect(keys[0]).toBe("stress.factor.sleep");
+    expect(keys).toContain("stress.factor.anxiety");
+    expect(keys.length).toBeLessThanOrEqual(3);
   });
 });

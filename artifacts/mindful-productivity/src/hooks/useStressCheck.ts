@@ -18,6 +18,7 @@ import {
   assembleStressDay,
   computeDailyStressEstimate,
   hasThreeDayElevated,
+  type StressDayInput,
   journalSentimentRequestAllowed,
   STRESS_ALGORITHM_VERSION,
   type StressEstimate,
@@ -28,6 +29,7 @@ import {
   upsertTodayStressEstimate,
   type StoredStressEstimate,
 } from "@/lib/stressEstimates";
+import { listMoodCheckIns, type MoodCheckInRow } from "@/lib/moodCheckins";
 
 const CONSENT_KEY = "kindease_journal_sentiment_consent";
 const RANGE_DAYS = 30;
@@ -38,7 +40,10 @@ export interface StressDayView {
   level: StressLevel;
   confidence: StressEstimate["confidence"];
   recommendationKeys: string[];
+  components: StressEstimate["components"];
 }
+
+export type StressMissingSource = "anxiety" | "mood" | "sleep" | "journal" | "plan";
 
 function readLocalConsent(): boolean {
   try {
@@ -76,7 +81,7 @@ export function useStressCheck() {
     queryKey: ["stress-sources", userId, start, today],
     enabled: !!userId,
     queryFn: async () => {
-      const [plans, activity, sleepResult, routineResult, estimates, preferences] = await Promise.all([
+      const [plans, activity, sleepResult, routineResult, estimates, preferences, moods] = await Promise.all([
         listDailyPlansInRange(userId, start, today),
         listDailyActivityInRange(userId, start, today),
         supabase
@@ -93,6 +98,7 @@ export function useStressCheck() {
           .lte("sleep_date", today),
         listStressEstimatesInRange(userId, start, today).catch(() => [] as StoredStressEstimate[]),
         getWellnessPreferences(userId).catch(() => null),
+        listMoodCheckIns(userId, start, today).catch(() => [] as MoodCheckInRow[]),
       ]);
       if (sleepResult.error) throw sleepResult.error;
       if (routineResult.error) throw routineResult.error;
@@ -102,6 +108,7 @@ export function useStressCheck() {
         sleep: sleepResult.data ?? [],
         routines: routineResult.data ?? [],
         estimates,
+        moods,
         consent: preferences?.journal_sentiment_consent === true,
       };
     },
@@ -122,6 +129,7 @@ export function useStressCheck() {
       })
       .map((plan) => plan.local_date);
 
+    let todayInput: StressDayInput | null = null;
     const days = datesEnding(today, RANGE_DAYS).map((localDate) => {
       const stored = sources.data!.estimates.find(
         (row) => row.local_date === localDate && row.algorithm_version === STRESS_ALGORITHM_VERSION,
@@ -140,7 +148,7 @@ export function useStressCheck() {
       const routine = (sources.data!.routines as Array<{ sleep_date: string; completed_steps: string[] | null }>)
         .find((row) => row.sleep_date === localDate);
 
-      const estimate = computeDailyStressEstimate(assembleStressDay(localDate, {
+      const assembled = assembleStressDay(localDate, {
         timeZone: zone,
         anxietyChecks: (anxiety.data ?? []).map((row) => ({
           createdAt: row.created_at,
@@ -158,6 +166,7 @@ export function useStressCheck() {
           reframe: row.reframed_thought,
         })),
         dailyPlanMood: moodRow?.mood_score ?? null,
+        quickMood: sources.data!.moods.find((row) => row.local_date === localDate)?.mood ?? null,
         sleep: sleep
           ? {
               quality: sleep.sleep_quality,
@@ -184,7 +193,9 @@ export function useStressCheck() {
         planCompletedDates: completedPlanDates,
         journalWrittenDates: writtenDates,
         journalSentiment: stored?.journal_sentiment ?? null,
-      }));
+      });
+      if (localDate === today) todayInput = assembled;
+      const estimate = computeDailyStressEstimate(assembled);
 
       const useStored = localDate !== today && stored && estimate.score == null;
       return {
@@ -193,13 +204,14 @@ export function useStressCheck() {
         level: useStored ? stored.level : estimate.level,
         confidence: useStored ? stored.confidence : estimate.confidence,
         recommendationKeys: estimate.recommendationKeys,
+        components: useStored ? stored.components ?? {} : estimate.components,
         estimate,
         sentiment: stored?.journal_sentiment ?? null,
       };
     });
 
     const todayView = days[days.length - 1]!;
-    return { days, todayView, writtenDates };
+    return { days, todayView, writtenDates, todayInput };
   }, [userId, sources.data, journal.data, anxiety.data, intentions.data, tasks.data, today, zone]);
 
   useEffect(() => {
@@ -262,13 +274,27 @@ export function useStressCheck() {
     })();
   }, [userId, session?.access_token, consent, cachedSentiment, latestJournal, today, language, model, client]);
 
-  const views: StressDayView[] = (model?.days ?? []).map(({ localDate, score, level, confidence, recommendationKeys }) => ({
+  const views: StressDayView[] = (model?.days ?? []).map(({ localDate, score, level, confidence, recommendationKeys, components }) => ({
     localDate,
     score,
     level,
     confidence,
     recommendationKeys,
+    components,
   }));
+  const todayView = views[views.length - 1] ?? null;
+  const missingSources: StressMissingSource[] = [];
+  if (todayView) {
+    if (!todayView.components.anxiety) missingSources.push("anxiety");
+    if (!todayView.components.mood) missingSources.push("mood");
+    if (!todayView.components.sleep) missingSources.push("sleep");
+  }
+  const wroteJournal = (journal.data ?? []).some((entry) => journalDayKey(entry.created_at, zone) === today);
+  const hasPlan = Boolean(sources.data?.plans.some((plan) => plan.local_date === today));
+  if (userId && !wroteJournal) missingSources.push("journal");
+  if (userId && !hasPlan) missingSources.push("plan");
+  const alreadyCheckedIn = (anxiety.data ?? []).some((row) => journalDayKey(row.created_at, zone) === today)
+    || Boolean(sources.data?.moods.some((row) => row.local_date === today));
   const isLoading = !!userId && (sources.isLoading || anxiety.isLoading || journal.isLoading);
   const isError = sources.isError || anxiety.isError || journal.isError;
 
@@ -280,8 +306,13 @@ export function useStressCheck() {
       void anxiety.refetch();
       void journal.refetch();
     },
-    today: views[views.length - 1] ?? null,
+    today: todayView,
     days: views,
+    missingSources,
+    alreadyCheckedIn,
+    todayDate: today,
+    userId: userId || null,
+    todayInput: model?.todayInput ?? null,
     threeDayElevated: hasThreeDayElevated(views, today),
     consent,
   };

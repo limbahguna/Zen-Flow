@@ -27,7 +27,11 @@ import WeeklyReportCard from "@/components/WeeklyReportCard";
 import { DashboardProgramCard } from "@/components/programs/DashboardProgramCard";
 import { DashboardProgressCard } from "@/components/progress/DashboardProgressCard";
 import { StressCheckCard } from "@/components/progress/StressCheckCard";
-import { useStressCheck } from "@/hooks/useStressCheck";
+import { StressCheckInSheet } from "@/components/progress/StressCheckInSheet";
+import { upsertMoodCheckIn, isMoodCheckInValue } from "@/lib/moodCheckins";
+import { deviceTimeZone, localDateKey } from "@/lib/wellness/localDate";
+import { useStressCheck, type StressDayView } from "@/hooks/useStressCheck";
+import type { StressEstimate } from "@/lib/stressEstimate";
 import { useAdaptiveDailyInsight } from "@/hooks/useAdaptiveDailyInsight";
 import { useTasks } from "@/hooks/useTasks";
 import { useAnxietyChecks } from "@/hooks/useAnxietyChecks";
@@ -199,6 +203,8 @@ export default function DashboardPage() {
   const [intentionOpen, setIntentionOpen] = useState(false);
   const [intentionConfirmOpen, setIntentionConfirmOpen] = useState(false);
   const [moodPickerOpen,setMoodPickerOpen]= useState(false);
+  const [stressCheckOpen, setStressCheckOpen] = useState(false);
+  const [stressPreview, setStressPreview] = useState<StressDayView | null>(null);
   const [intentionAdviceOpen, setIntentionAdviceOpen] = useState(false);
   const [intentionAdviceKey, setIntentionAdviceKey]   = useState("dashboard.intentionAdvice.default");
   const [activLesson,   setActivLesson]   = useState<LessonRow | null>(null);
@@ -275,6 +281,10 @@ export default function DashboardPage() {
     try { localStorage.setItem(`daily_mood_${user?.id ?? ""}_${todayKey()}`, storageLabel); } catch {}
     setDailyMood(storageLabel); setMoodPickerOpen(false);
     const idx = MOOD_FACE_KEYS.findIndex(f => f.storageLabel === storageLabel);
+    const mood = [2, 4, 6, 8, 10][idx];
+    if (user?.id && mood != null && isMoodCheckInValue(mood)) {
+      void upsertMoodCheckIn(user.id, localDateKey(deviceTimeZone()), mood, "dashboard_pill").catch(() => undefined);
+    }
     if (idx <= 1) {
       setBadMoodModalOpen(true);
     } else if (idx === 2) {
@@ -756,9 +766,36 @@ export default function DashboardPage() {
         <StressCheckCard
           isLoading={stress.isLoading}
           isError={stress.isError}
-          today={stress.today}
+          today={stressPreview ?? stress.today}
           threeDayElevated={stress.threeDayElevated}
           onRetry={stress.retry}
+          missingSources={stress.missingSources}
+          alreadyCheckedIn={stress.alreadyCheckedIn}
+          onCheckIn={() => {
+            if (!user) setLocation("/auth");
+            else setStressCheckOpen(true);
+          }}
+          onBreathing={() => setBreathingOpen(true)}
+        />
+        <StressCheckInSheet
+          open={stressCheckOpen}
+          userId={user?.id ?? null}
+          localDate={stress.todayDate}
+          alreadyCheckedIn={stress.alreadyCheckedIn}
+          todayInput={stress.todayInput}
+          onPreview={(estimate: StressEstimate) => {
+            if (estimate.score == null) return;
+            setStressPreview({
+              localDate: stress.todayDate,
+              score: estimate.score,
+              level: estimate.level,
+              confidence: estimate.confidence,
+              recommendationKeys: estimate.recommendationKeys,
+              components: estimate.components,
+            });
+          }}
+          onClose={() => setStressCheckOpen(false)}
+          onNeedAuth={() => setLocation("/auth")}
         />
         <DashboardProgressCard />
 

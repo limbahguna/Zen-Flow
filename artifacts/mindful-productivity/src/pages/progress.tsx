@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ArrowLeft, Check, Circle, Minus } from "lucide-react";
 import { motion } from "framer-motion";
 import { useLocation } from "wouter";
@@ -6,8 +7,11 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useProgressReport } from "@/hooks/useProgress";
-import { useStressCheck } from "@/hooks/useStressCheck";
+import { useStressCheck, type StressDayView } from "@/hooks/useStressCheck";
+import type { StressEstimate } from "@/lib/stressEstimate";
 import { StressTrend } from "@/components/progress/StressTrend";
+import { StressCheckCard } from "@/components/progress/StressCheckCard";
+import { StressCheckInSheet } from "@/components/progress/StressCheckInSheet";
 import { t as translate } from "@/lib/translations";
 import { shareOrCopySummary } from "@/lib/wellness/shareProgress";
 import { getProgram } from "@/lib/wellness/programCatalog";
@@ -38,6 +42,8 @@ export default function ProgressPage() {
   const [, setLocation] = useLocation();
   const progress = useProgressReport();
   const stress = useStressCheck();
+  const [stressCheckOpen, setStressCheckOpen] = useState(false);
+  const [stressPreview, setStressPreview] = useState<StressDayView | null>(null);
   const report = progress.report;
   const program = report?.programSlug ? getProgram(report.programSlug) : null;
 
@@ -77,11 +83,49 @@ export default function ProgressPage() {
       </header>
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 pt-8">
+        <StressCheckCard
+          isLoading={stress.isLoading}
+          isError={stress.isError}
+          today={stressPreview ?? stress.today}
+          threeDayElevated={stress.threeDayElevated}
+          onRetry={stress.retry}
+          missingSources={stress.missingSources}
+          alreadyCheckedIn={stress.alreadyCheckedIn}
+          onCheckIn={() => {
+            if (!user) setLocation("/auth");
+            else setStressCheckOpen(true);
+          }}
+        />
         <StressTrend
           days={stress.days}
           isLoading={stress.isLoading}
           isError={stress.isError}
           onRetry={stress.retry}
+          todayDate={stress.todayDate}
+          onCheckIn={() => {
+            if (!user) setLocation("/auth");
+            else setStressCheckOpen(true);
+          }}
+        />
+        <StressCheckInSheet
+          open={stressCheckOpen}
+          userId={user?.id ?? null}
+          localDate={stress.todayDate}
+          alreadyCheckedIn={stress.alreadyCheckedIn}
+          todayInput={stress.todayInput}
+          onPreview={(estimate: StressEstimate) => {
+            if (estimate.score == null) return;
+            setStressPreview({
+              localDate: stress.todayDate,
+              score: estimate.score,
+              level: estimate.level,
+              confidence: estimate.confidence,
+              recommendationKeys: estimate.recommendationKeys,
+              components: estimate.components,
+            });
+          }}
+          onClose={() => setStressCheckOpen(false)}
+          onNeedAuth={() => setLocation("/auth")}
         />
         {!user && (
           <div

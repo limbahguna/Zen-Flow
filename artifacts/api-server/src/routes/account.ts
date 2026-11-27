@@ -95,6 +95,7 @@ router.delete("/account", async (_req, res) => {
   // coach_usage auto-cascades when auth.users is deleted (Step 3).
   const supabaseTables = [
     "user_stress_estimates",
+    "user_mood_checkins",
     "lesson_progress",
     "journal_entries",
     "fear_settings",

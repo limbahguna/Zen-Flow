@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/context/LanguageContext";
-import type { StressDayView } from "@/hooks/useStressCheck";
+import type { StressDayView, StressMissingSource } from "@/hooks/useStressCheck";
 
 const LEVEL_COLOR: Record<string, string> = {
   calm: "#8FA680",
@@ -19,18 +19,32 @@ const RECOMMENDATION_PATH: Record<string, string> = {
   "stress.recommend.coach": "/coach",
 };
 
+const SOURCE_PATH: Partial<Record<StressMissingSource, { path: string; label: string }>> = {
+  sleep: { path: "/sleep", label: "stress.action.sleep" },
+  journal: { path: "/practice?tab=journal", label: "stress.action.journal" },
+  plan: { path: "/daily-plan", label: "stress.action.plan" },
+};
+
 export function StressCheckCard({
   isLoading,
   isError,
   today,
   threeDayElevated,
   onRetry,
+  missingSources = [],
+  alreadyCheckedIn = false,
+  onCheckIn,
+  onBreathing,
 }: {
   isLoading: boolean;
   isError: boolean;
   today: StressDayView | null;
   threeDayElevated: boolean;
   onRetry: () => void;
+  missingSources?: StressMissingSource[];
+  alreadyCheckedIn?: boolean;
+  onCheckIn?: () => void;
+  onBreathing?: () => void;
 }) {
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
@@ -53,14 +67,39 @@ export function StressCheckCard({
   }
 
   const empty = !today || today.score == null;
-  const recommendation = today?.recommendationKeys[0];
-  const path = recommendation ? RECOMMENDATION_PATH[recommendation] ?? "/progress" : "/progress";
+  const actions = (today?.recommendationKeys ?? []).slice(0, 3);
 
   return (
     <section className="rounded-2xl border border-[#2D3A2E] bg-[#1E241E] p-4 text-start" data-testid="dashboard-stress-card">
       <p className="text-[11px] uppercase tracking-[0.16em] text-[#8FA680]">{t("stress.card.title")}</p>
+      <button
+        type="button"
+        data-testid="dashboard-stress-checkin"
+        onClick={onCheckIn}
+        className="mt-3 h-10 w-full rounded-xl bg-[#C8D5B9] text-sm font-bold text-[#0F120F]"
+      >
+        {alreadyCheckedIn ? t("stress.checkin.update") : t("stress.checkin.open")}
+      </button>
       {empty ? (
-        <p className="mt-2 text-sm text-[#A3B197]" data-testid="dashboard-stress-empty">{t("stress.card.empty")}</p>
+        <div className="mt-2" data-testid="dashboard-stress-empty">
+          <p className="text-sm text-[#A3B197]">{t("stress.card.empty")}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {missingSources.map((source) => {
+              const shortcut = SOURCE_PATH[source];
+              if (!shortcut) return null;
+              return (
+                <button
+                  key={source}
+                  type="button"
+                  onClick={() => setLocation(shortcut.path)}
+                  className="rounded-full border border-[#2D3A2E] px-3 py-1 text-xs text-[#C8D5B9]"
+                >
+                  {t(shortcut.label)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       ) : (
         <>
           <p className="mt-2 font-heading text-3xl text-[#E8EDE3] ltr-nums tabular-nums" data-testid="dashboard-stress-score" dir="ltr">
@@ -72,10 +111,23 @@ export function StressCheckCard({
           )}
           {threeDayElevated && <p className="mt-2 text-sm text-[#C8D5B9]">{t("stress.elevated3")}</p>}
           {today.level === "high" && <p className="mt-2 text-sm text-[#C8D5B9]">{t("stress.high.support")}</p>}
-          {recommendation && (
-            <button type="button" onClick={() => setLocation(path)} className="mt-3 text-start text-sm font-medium text-[#C8D5B9]" data-testid="dashboard-stress-action">
-              {t(recommendation)}
-            </button>
+          {actions.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {actions.map((key, index) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    if (key === "stress.recommend.breathing" && onBreathing) onBreathing();
+                    else setLocation(RECOMMENDATION_PATH[key] ?? "/progress");
+                  }}
+                  className="rounded-full border border-[#2D3A2E] px-3 py-1 text-start text-sm font-medium text-[#C8D5B9]"
+                  data-testid={index === 0 ? "dashboard-stress-action" : `dashboard-stress-action-${index}`}
+                >
+                  {t(key)}
+                </button>
+              ))}
+            </div>
           )}
         </>
       )}
