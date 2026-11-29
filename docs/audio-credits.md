@@ -6,7 +6,7 @@ Do not invent a license. A row belongs here only when the file and its license h
 
 | Filename / id | Title | Author | Source URL | License | Retrieved | Changes |
 |---|---|---|---|---|---|---|
-| `public/audio/nature.mp3` (`forest`) | Existing KindEase nature bed | Not recorded in the repository | Not recorded in the repository | **Not documented. Do not label this CC0.** | File already in the tree (dated 2026-09-16). Checked again 2026-11-29. | None. It is still the original ~6.5 MB, 256 kbps MP3. ffmpeg was not available in this environment, so it was not trimmed or recompressed. |
+| `public/audio/nature/forest.ogg` (`forest`) | Existing KindEase nature bed | Not recorded in the repository | Not recorded in the repository | **Not documented. Do not label this CC0.** Derived from the previous in-tree `public/audio/nature.mp3`. | 2026-11-29 | Trimmed to 90 seconds, mono Opus in Ogg at 64 kbps (~693 KB). The ~6.5 MB MP3 was removed so the app does not ship both. |
 
 No other nature beds were downloaded. Rain, ocean, campfire, and the lazy ids are catalog entries only until a licensed file is added.
 

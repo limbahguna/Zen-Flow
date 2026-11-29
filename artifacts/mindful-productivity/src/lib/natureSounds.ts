@@ -32,7 +32,7 @@ export interface NatureSound {
  * The other ids are lazy paths under /audio/nature/. They download on first play.
  */
 export const NATURE_SOUNDS: readonly NatureSound[] = [
-  { id: "forest", nameKey: "nature.sound.forest", src: "/audio/nature.mp3", defaultVolume: 0.7, bundled: true, creditId: "forest" },
+  { id: "forest", nameKey: "nature.sound.forest", src: "/audio/nature/forest.ogg", defaultVolume: 0.7, bundled: true, creditId: "forest" },
   { id: "rain", nameKey: "nature.sound.rain", src: "/audio/nature/rain.ogg", defaultVolume: 0.65, bundled: false, creditId: "rain" },
   { id: "ocean", nameKey: "nature.sound.ocean", src: "/audio/nature/ocean.ogg", defaultVolume: 0.65, bundled: false, creditId: "ocean" },
   { id: "campfire", nameKey: "nature.sound.campfire", src: "/audio/nature/campfire.ogg", defaultVolume: 0.55, bundled: false, creditId: "campfire" },

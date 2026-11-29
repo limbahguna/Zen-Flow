@@ -2,7 +2,7 @@
 
 Put loops here as `<id>.ogg`.
 
-- Bundled today: `../nature.mp3` (catalog id `forest`). License is **not** documented. It was not recompressed here. See `docs/audio-credits.md`.
+- Bundled today: `forest.ogg` (catalog id `forest`, ~693 KB). License is **not** documented. See `docs/audio-credits.md`.
 - Lazy (downloaded on first play, then cached): `rain.ogg`, `heavy-rain.ogg`, `thunder.ogg`, `ocean.ogg`, `river.ogg`, `waterfall.ogg`, `crickets.ogg`, `wind.ogg`, `campfire.ogg`, `rainforest.ogg`, `sawah.ogg`.
 
 These files are served at `/audio/nature/<id>.ogg` (`https://kindease.app/audio/nature/<id>.ogg` in production).
