@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
 import { X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAmbientSounds } from "@/hooks/useAmbientSounds";
+import { NatureSoundPicker } from "@/components/NatureSoundPicker";
 
 const THERAPEUTIC_QUOTES = [
   "You don't have to finish. You just have to start.",
@@ -73,6 +75,10 @@ export default function FocusPage() {
   const [done, setDone] = useState(false);
   const [label, setLabel] = useState("");
   const [muted, setMuted] = useState(false);
+  const [soundsOpen, setSoundsOpen] = useState(false);
+  const sounds = useAmbientSounds("focus");
+  const fadeOutRef = useRef(sounds.fadeOut);
+  fadeOutRef.current = sounds.fadeOut;
   const [liveCount, setLiveCount] = useState(() => 8 + Math.floor(Math.random() * 40));
   const [elapsedSecs, setElapsedSecs] = useState(0);
 
@@ -85,7 +91,6 @@ export default function FocusPage() {
     [],
   );
 
-  const audioRef    = useRef<HTMLAudioElement | null>(null);
   const intervalRef = useRef<number>(0);
   const liveRef     = useRef<number>(0);
 
@@ -115,14 +120,7 @@ export default function FocusPage() {
             prev.push({ date: new Date().toISOString(), duration, label });
             localStorage.setItem("focus_sessions", JSON.stringify(prev));
           } catch { /* ignore */ }
-          if (audioRef.current) {
-            let vol = audioRef.current.volume;
-            const fo = setInterval(() => {
-              vol -= 0.04;
-              if (vol <= 0) { clearInterval(fo); audioRef.current?.pause(); }
-              else if (audioRef.current) audioRef.current.volume = vol;
-            }, 50);
-          }
+          fadeOutRef.current();
           return 0;
         }
         return tl - 1;
@@ -135,54 +133,30 @@ export default function FocusPage() {
     return () => {
       clearInterval(intervalRef.current);
       clearInterval(liveRef.current);
-      if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; audioRef.current = null; }
     };
   }, []);
 
-  function startAudio() {
-    if (!audioRef.current) {
-      const a = new Audio("/audio/nature.mp3");
-      a.loop = true; a.volume = 0; a.preload = "auto";
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (a as any).playsInline = true;
-      audioRef.current = a;
-    }
-    const a = audioRef.current!;
-    a.muted = muted;
-    const p = a.play();
-    if (p) {
-      p.then(() => {
-        let vol = 0;
-        const fi = setInterval(() => {
-          vol += 0.02;
-          if (vol >= 0.4) { vol = 0.4; clearInterval(fi); }
-          if (a) a.volume = vol;
-        }, 50);
-      }).catch(() => {});
-    }
-  }
-
-  function handleStart() { startAudio(); setRunning(true); }
-  function handlePause() { setRunning(false); audioRef.current?.pause(); }
+  function handleStart() { void sounds.play({ master: muted ? 0 : 0.4 }); setRunning(true); }
+  function handlePause() { setRunning(false); sounds.pause(); }
   function handleResume() {
-    if (audioRef.current) audioRef.current.play().catch(() => {});
+    void sounds.resume();
     setRunning(true);
   }
   function handleEnd() {
     clearInterval(intervalRef.current);
     setRunning(false); setDone(false); setElapsedSecs(0);
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; audioRef.current = null; }
+    sounds.stop();
     const fromDailyPlan = new URLSearchParams(window.location.search).get("from") === "daily-plan";
     setLocation(fromDailyPlan ? "/daily-plan" : "/dashboard");
   }
   function handleStartAnother() {
     setDone(false); setTimeLeft(duration * 60); setElapsedSecs(0); setRunning(false);
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; audioRef.current = null; }
+    sounds.stop();
   }
   function toggleMute() {
-    setMuted(m => {
-      const next = !m;
-      if (audioRef.current) audioRef.current.muted = next;
+    setMuted(current => {
+      const next = !current;
+      sounds.setMuted(next);
       return next;
     });
   }
@@ -214,6 +188,14 @@ export default function FocusPage() {
         <X size={18} />
       </button>
 
+      <button onClick={() => setSoundsOpen(true)} type="button" aria-label={t("nature.picker.open")} data-testid="focus-sounds"
+        style={{ position: "absolute", top: 20, right: 72, zIndex: 60, width: 44, height: 44,
+          borderRadius: "50%", background: "rgba(0,0,0,0.35)", border: "none",
+          color: "#C8D5B9", cursor: "pointer", display: "flex", alignItems: "center",
+          justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
+        ♪
+      </button>
+
       <button onClick={toggleMute} type="button" aria-label={t("focus.mute.ariaLabel")}
         style={{ position: "absolute", top: 20, right: 20, zIndex: 60, width: 44, height: 44,
           borderRadius: "50%", background: "rgba(0,0,0,0.35)", border: "none",
@@ -221,6 +203,22 @@ export default function FocusPage() {
           alignItems: "center", justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
         {muted ? "🔇" : "🔊"}
       </button>
+
+      <NatureSoundPicker
+        open={soundsOpen}
+        onClose={() => setSoundsOpen(false)}
+        layers={sounds.mix.layers}
+        timer={sounds.timer}
+        playing={sounds.playing}
+        layerLimit={sounds.layerLimit}
+        error={sounds.error}
+        cached={sounds.cached}
+        onToggle={(id) => { void sounds.toggleLayer(id); }}
+        onVolume={sounds.setVolume}
+        onTimer={sounds.setTimer}
+        onPlay={() => { void sounds.play({ master: 0.4 }); }}
+        onPause={sounds.pause}
+      />
 
       <div className="relative z-10 pt-20 text-center">
         <p style={{ fontSize: 13, color: "#C8D5B9", letterSpacing: 3,

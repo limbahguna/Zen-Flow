@@ -6,6 +6,7 @@
  */
 
 import { Capacitor } from "@capacitor/core";
+import { pauseAmbientForSpeech, resumeAmbientAfterSpeech } from "./ambientAudio";
 
 export const TTS_RATE = 0.9;
 export const TTS_PITCH = 0.9;
@@ -309,30 +310,36 @@ export async function endListening(): Promise<string> {
 export async function speakCompanionText(text: string, language: string): Promise<boolean> {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
-      const { voices } = await TextToSpeech.getSupportedVoices();
-      if (!canSpeakLanguage(language, voices)) return false;
-      const match = pickSpeechVoice(voices, language);
-      const index = match ? voices.findIndex((voice) => voice.lang === match.lang && voice.name === match.name) : -1;
-      await TextToSpeech.speak({
-        text: trimmed,
-        lang: match?.lang ?? chooseSpeechLocale(language),
-        rate: TTS_RATE,
-        pitch: TTS_PITCH,
-        voice: index >= 0 ? index : undefined,
-      });
-      return true;
-    } catch {
-      return false;
+  pauseAmbientForSpeech();
+  try {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
+        const { voices } = await TextToSpeech.getSupportedVoices();
+        if (!canSpeakLanguage(language, voices)) return false;
+        const match = pickSpeechVoice(voices, language);
+        const index = match ? voices.findIndex((voice) => voice.lang === match.lang && voice.name === match.name) : -1;
+        await TextToSpeech.speak({
+          text: trimmed,
+          lang: match?.lang ?? chooseSpeechLocale(language),
+          rate: TTS_RATE,
+          pitch: TTS_PITCH,
+          voice: index >= 0 ? index : undefined,
+        });
+        return true;
+      } catch {
+        return false;
+      }
     }
+    return speakWithWebSpeech(trimmed, language);
+  } finally {
+    resumeAmbientAfterSpeech();
   }
-  return speakWithWebSpeech(trimmed, language);
 }
 
 export async function stopCompanionSpeech(): Promise<void> {
   stopWebSpeech();
+  resumeAmbientAfterSpeech();
   if (!Capacitor.isNativePlatform()) return;
   try {
     const { TextToSpeech } = await import("@capacitor-community/text-to-speech");

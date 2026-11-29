@@ -5,6 +5,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import { createAnxietyCheck } from "@/lib/anxietyChecks";
 import type { Feeling } from "@/lib/anxietyChecks";
 import { trackEvent } from "@/lib/analytics";
+import { useAmbientSounds } from "@/hooks/useAmbientSounds";
+import { NatureSoundPicker } from "@/components/NatureSoundPicker";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -74,6 +76,8 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
   const [isDone, setIsDone]           = useState(false);
   const [postMood, setPostMood]       = useState<PostMood | null>(null);
   const [muted, setMuted]                 = useState(false);
+  const [soundsOpen, setSoundsOpen]       = useState(false);
+  const sounds = useAmbientSounds("breathing");
   const [celebrate, setCelebrate]         = useState(false);
   const [shootingStar, setShootingStar]   = useState<{ id: number; top: number; left: number } | null>(null);
   const [feedbackMsg, setFeedbackMsg]     = useState<string | null>(null);
@@ -81,7 +85,6 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const wakeLockRef = useRef<any>(null);
-  const audioRef    = useRef<HTMLAudioElement | null>(null);
 
   const phase  = PHASES[phaseIdx % PHASES.length];
   const round  = Math.floor(phaseIdx / PHASES.length);
@@ -110,18 +113,7 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
       trackEvent("breathing_completed", { exercise: "guided_478" });
       setCelebrate(true);
       setTimeout(() => setCelebrate(false), 2000);
-      if (audioRef.current) {
-        let vol = audioRef.current.volume;
-        const fadeOut = setInterval(() => {
-          vol -= 0.04;
-          if (vol <= 0) {
-            clearInterval(fadeOut);
-            if (audioRef.current) { audioRef.current.pause(); }
-          } else {
-            if (audioRef.current) audioRef.current.volume = vol;
-          }
-        }, 50);
-      }
+      sounds.fadeOut();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       wakeLockRef.current?.release?.().catch(() => {});
       return;
@@ -151,66 +143,21 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
     return () => clearTimeout(shootRef.current);
   }, [isDone]);
 
-  // ── Auto-play nature audio with fade in/out ───────────────────────────────
   useEffect(() => {
-    const a = new Audio('/audio/nature.mp3');
-    a.loop = true;
-    a.volume = 0;
-    a.preload = 'auto';
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (a as any).playsInline = true;
-    audioRef.current = a;
+    void sounds.play({ master: 0.4 });
+  }, [sounds.play]);
 
-    const playPromise = a.play();
-    if (playPromise) {
-      playPromise.then(() => {
-        let vol = 0;
-        const fadeIn = setInterval(() => {
-          vol += 0.02;
-          if (vol >= 0.4) { vol = 0.4; clearInterval(fadeIn); }
-          if (a) a.volume = vol;
-        }, 50);
-      }).catch(() => {});
-    }
-
-    return () => {
-      if (a) {
-        let vol = a.volume;
-        const fadeOut = setInterval(() => {
-          vol -= 0.04;
-          if (vol <= 0) {
-            clearInterval(fadeOut);
-            a.pause();
-            a.src = '';
-          } else {
-            a.volume = vol;
-          }
-        }, 50);
-      }
-    };
-  }, []);
-
-  // ── Mute toggle ───────────────────────────────────────────────────────────
   const toggleMute = () => {
-    if (audioRef.current) {
-      audioRef.current.muted = !audioRef.current.muted;
-      setMuted(m => !m);
-    }
+    setMuted(current => {
+      const next = !current;
+      sounds.setMuted(next);
+      if (!next && sounds.blocked) void sounds.play({ master: 0.4 });
+      return next;
+    });
   };
 
   function handleEndEarly() {
-    if (audioRef.current) {
-      let vol = audioRef.current.volume;
-      const fadeOut = setInterval(() => {
-        vol -= 0.04;
-        if (vol <= 0) {
-          clearInterval(fadeOut);
-          if (audioRef.current) { audioRef.current.pause(); }
-        } else {
-          if (audioRef.current) audioRef.current.volume = vol;
-        }
-      }, 50);
-    }
+    sounds.fadeOut();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     wakeLockRef.current?.release?.().catch(() => {});
     onFinish(false);
@@ -403,6 +350,28 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
 
       {/* ── Mute button ──────────────────────────────────────────────────── */}
       <button
+        onClick={() => setSoundsOpen(true)}
+        type="button"
+        data-testid="breathing-sounds"
+        aria-label={t("nature.picker.open")}
+        style={{
+          position: 'absolute',
+          top: 20,
+          right: 68,
+          zIndex: 60,
+          width: 40,
+          height: 40,
+          borderRadius: '50%',
+          background: 'rgba(0,0,0,0.3)',
+          border: 'none',
+          color: '#C8D5B9',
+          fontSize: 18,
+          cursor: 'pointer',
+        }}
+      >
+        ♪
+      </button>
+      <button
         onClick={toggleMute}
         type="button"
         style={{
@@ -427,6 +396,21 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
       >
         {muted ? '🔇' : '🔊'}
       </button>
+      <NatureSoundPicker
+        open={soundsOpen}
+        onClose={() => setSoundsOpen(false)}
+        layers={sounds.mix.layers}
+        timer={sounds.timer}
+        playing={sounds.playing}
+        layerLimit={sounds.layerLimit}
+        error={sounds.error}
+        cached={sounds.cached}
+        onToggle={(id) => { void sounds.toggleLayer(id); }}
+        onVolume={sounds.setVolume}
+        onTimer={sounds.setTimer}
+        onPlay={() => { void sounds.play({ master: 0.4 }); }}
+        onPause={sounds.pause}
+      />
 
       {/* ── Main content ─────────────────────────────────────────────────── */}
       <AnimatePresence mode="wait">
