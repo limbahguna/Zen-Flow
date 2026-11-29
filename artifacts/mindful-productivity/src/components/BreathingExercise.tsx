@@ -5,8 +5,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import { createAnxietyCheck } from "@/lib/anxietyChecks";
 import type { Feeling } from "@/lib/anxietyChecks";
 import { trackEvent } from "@/lib/analytics";
-import { useAmbientSounds } from "@/hooks/useAmbientSounds";
-import { NatureSoundPicker } from "@/components/NatureSoundPicker";
+import { useModeSound } from "@/hooks/useModeSound";
+import { SoundControl } from "@/components/sound/SoundControl";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -75,9 +75,8 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
   const [secondsLeft, setSecondsLeft] = useState<number>(PHASES[0].duration);
   const [isDone, setIsDone]           = useState(false);
   const [postMood, setPostMood]       = useState<PostMood | null>(null);
-  const [muted, setMuted]                 = useState(false);
-  const [soundsOpen, setSoundsOpen]       = useState(false);
-  const sounds = useAmbientSounds("breathing");
+  const sound = useModeSound("breathing");
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [celebrate, setCelebrate]         = useState(false);
   const [shootingStar, setShootingStar]   = useState<{ id: number; top: number; left: number } | null>(null);
   const [feedbackMsg, setFeedbackMsg]     = useState<string | null>(null);
@@ -113,7 +112,7 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
       trackEvent("breathing_completed", { exercise: "guided_478" });
       setCelebrate(true);
       setTimeout(() => setCelebrate(false), 2000);
-      sounds.fadeOut();
+      sound.fadeOut();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       wakeLockRef.current?.release?.().catch(() => {});
       return;
@@ -144,20 +143,14 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
   }, [isDone]);
 
   useEffect(() => {
-    void sounds.play({ master: 0.4 });
-  }, [sounds.play]);
+    if (!sound.enabled) return;
+    void sound.play();
+  }, [sound.enabled, sound.play]);
 
-  const toggleMute = () => {
-    setMuted(current => {
-      const next = !current;
-      sounds.setMuted(next);
-      if (!next && sounds.blocked) void sounds.play({ master: 0.4 });
-      return next;
-    });
-  };
+  useEffect(() => sound.armGestureStart(rootRef.current), [sound.armGestureStart]);
 
   function handleEndEarly() {
-    sounds.fadeOut();
+    sound.fadeOut();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     wakeLockRef.current?.release?.().catch(() => {});
     onFinish(false);
@@ -201,6 +194,7 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div
+      ref={rootRef}
       className="fixed inset-0 z-50 overflow-hidden select-none"
       style={{
         backgroundImage: "url('https://images.unsplash.com/photo-1532978379173-523e16f371f2?w=800&q=80')",
@@ -348,69 +342,9 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
         )}
       </AnimatePresence>
 
-      {/* ── Mute button ──────────────────────────────────────────────────── */}
-      <button
-        onClick={() => setSoundsOpen(true)}
-        type="button"
-        data-testid="breathing-sounds"
-        aria-label={t("nature.picker.open")}
-        style={{
-          position: 'absolute',
-          top: 20,
-          right: 68,
-          zIndex: 60,
-          width: 40,
-          height: 40,
-          borderRadius: '50%',
-          background: 'rgba(0,0,0,0.3)',
-          border: 'none',
-          color: '#C8D5B9',
-          fontSize: 18,
-          cursor: 'pointer',
-        }}
-      >
-        ♪
-      </button>
-      <button
-        onClick={toggleMute}
-        type="button"
-        style={{
-          position: 'absolute',
-          top: 20,
-          right: 20,
-          zIndex: 60,
-          width: 40,
-          height: 40,
-          borderRadius: '50%',
-          background: 'rgba(0,0,0,0.3)',
-          border: 'none',
-          color: '#C8D5B9',
-          fontSize: 20,
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          WebkitTapHighlightColor: 'transparent',
-        }}
-        aria-label={muted ? t("breathing.unmute") : t("breathing.mute")}
-      >
-        {muted ? '🔇' : '🔊'}
-      </button>
-      <NatureSoundPicker
-        open={soundsOpen}
-        onClose={() => setSoundsOpen(false)}
-        layers={sounds.mix.layers}
-        timer={sounds.timer}
-        playing={sounds.playing}
-        layerLimit={sounds.layerLimit}
-        error={sounds.error}
-        cached={sounds.cached}
-        onToggle={(id) => { void sounds.toggleLayer(id); }}
-        onVolume={sounds.setVolume}
-        onTimer={sounds.setTimer}
-        onPlay={() => { void sounds.play({ master: 0.4 }); }}
-        onPause={sounds.pause}
-      />
+      <div className="absolute end-3 top-4 z-[70] max-w-[min(100%-1.5rem,18rem)]">
+        <SoundControl sound={sound} invitePlacement="none" />
+      </div>
 
       {/* ── Main content ─────────────────────────────────────────────────── */}
       <AnimatePresence mode="wait">

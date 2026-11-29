@@ -307,6 +307,21 @@ export function setAmbientMuted(next: boolean): void {
   emit();
 }
 
+/** Replace the mix with one bed at a given volume. Used by the unified SoundControl. */
+export async function setAmbientSolo(id: NatureSoundId, volume: number): Promise<void> {
+  const previous = mix.layers.map((layer) => layer.id);
+  mix = { ...mix, layers: [{ id, volume: Math.min(1, Math.max(0, volume)) }] };
+  for (const oldId of previous) {
+    if (oldId !== id) stopLive(oldId);
+  }
+  const existing = live.find((layer) => layer.id === id);
+  if (existing) existing.gain.gain.value = mix.layers[0]!.volume;
+  else if (playing) await startLayer(id);
+  saveNatureMix(mix);
+  updateMediaSession();
+  emit();
+}
+
 export async function toggleAmbientLayer(id: NatureSoundId): Promise<void> {
   layerLimit = false;
   if (mix.layers.some((layer) => layer.id === id)) {

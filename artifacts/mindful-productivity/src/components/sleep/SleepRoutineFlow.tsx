@@ -5,8 +5,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useSaveSleepRoutineSession } from "@workspace/api-client-react";
 import type { SleepRoutineSessionInputCompletedStepsItem } from "@workspace/api-client-react";
 import { useSleepAuthRequest } from "@/hooks/useSleepAuthRequest";
-import { useAmbientSounds } from "@/hooks/useAmbientSounds";
-import { NatureSoundPicker } from "@/components/NatureSoundPicker";
+import { useModeSound } from "@/hooks/useModeSound";
+import { SoundControl } from "@/components/sound/SoundControl";
 
 // 15 deterministic stars
 const STARS = [
@@ -40,9 +40,8 @@ type SleepPhase = "gratitude" | "release" | "breathing" | "goodnight";
 export function SleepRoutineFlow({ onClose }: { onClose: () => void }) {
   const { t } = useLanguage();
   const [sleepPhase, setSleepPhase] = useState<SleepPhase>("gratitude");
-  const [soundsOpen, setSoundsOpen] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const sounds = useAmbientSounds("sleep");
+  const sound = useModeSound("sleep");
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [gratitudes, setGratitudes] = useState(["", "", ""]);
   const [release, setRelease] = useState("");
   const [releaseDissolving, setReleaseDissolving] = useState(false);
@@ -78,17 +77,13 @@ export function SleepRoutineFlow({ onClose }: { onClose: () => void }) {
     return () => { wakeLockRef.current?.release?.().catch(() => {}); };
   }, []);
 
-  useEffect(() => {
-    void sounds.play({ master: 0, armTimer: false });
-  }, [sounds.play]);
+  useEffect(() => sound.armGestureStart(rootRef.current), [sound.armGestureStart]);
 
   useEffect(() => {
-    if (sleepPhase === "breathing") {
-      sounds.fadeMasterTo(muted ? 0 : 0.25, 1600);
-      sounds.setTimer(sounds.timer);
-    }
-    if (sleepPhase === "goodnight") sounds.fadeMasterTo(muted ? 0 : 0.12, 1200);
-  }, [sleepPhase, muted, sounds.fadeMasterTo, sounds.setTimer, sounds.timer]);
+    if (!sound.enabled || !sound.playing) return;
+    if (sleepPhase === "breathing") sound.fadeMasterTo(0.25, 1600);
+    if (sleepPhase === "goodnight") sound.fadeMasterTo(0.12, 1200);
+  }, [sleepPhase, sound.enabled, sound.playing, sound.fadeMasterTo]);
 
   // ── Breathing timer ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -150,6 +145,7 @@ export function SleepRoutineFlow({ onClose }: { onClose: () => void }) {
 
   return (
     <div
+      ref={rootRef}
       className="fixed inset-0 z-[100] overflow-hidden select-none"
       style={{ background: navBg, transition: "background 1.2s ease" }}
       data-testid="sleep-routine-flow"
@@ -205,44 +201,9 @@ export function SleepRoutineFlow({ onClose }: { onClose: () => void }) {
       >
         ×
       </button>
-      <button
-        type="button"
-        data-testid="sleep-sounds"
-        aria-label={t("nature.picker.open")}
-        onClick={() => setSoundsOpen(true)}
-        style={{ position: "absolute", top: 16, right: 64, zIndex: 60, background: "none", border: "none", color: "#C8D5B9", fontSize: 20, cursor: "pointer" }}
-      >
-        ♪
-      </button>
-      <button
-        type="button"
-        aria-label={muted ? t("breathing.unmute") : t("breathing.mute")}
-        onClick={() => {
-          setMuted(current => {
-            const next = !current;
-            sounds.setMuted(next);
-            return next;
-          });
-        }}
-        style={{ position: "absolute", top: 16, right: 16, zIndex: 60, background: "none", border: "none", color: "#C8D5B9", fontSize: 18, cursor: "pointer" }}
-      >
-        {muted ? "🔇" : "🔊"}
-      </button>
-      <NatureSoundPicker
-        open={soundsOpen}
-        onClose={() => setSoundsOpen(false)}
-        layers={sounds.mix.layers}
-        timer={sounds.timer}
-        playing={sounds.playing}
-        layerLimit={sounds.layerLimit}
-        error={sounds.error}
-        cached={sounds.cached}
-        onToggle={(id) => { void sounds.toggleLayer(id); }}
-        onVolume={sounds.setVolume}
-        onTimer={sounds.setTimer}
-        onPlay={() => { void sounds.play({ master: sleepPhase === "goodnight" ? 0.12 : 0.25 }); }}
-        onPause={sounds.pause}
-      />
+      <div className="absolute end-3 top-16 z-[70] max-w-[min(100%-1.5rem,20rem)] sm:top-4">
+        <SoundControl sound={sound} showTimer invitePlacement="none" />
+      </div>
 
       {/* ── Phase content ─────────────────────────────────────────────── */}
       <AnimatePresence mode="wait">
@@ -273,10 +234,13 @@ export function SleepRoutineFlow({ onClose }: { onClose: () => void }) {
             </h2>
             <p style={{
               fontSize: 13, color: "rgba(200,213,185,0.45)",
-              marginBottom: 0, textAlign: "center",
+              marginBottom: 12, textAlign: "center",
             }}>
               {t("sleep.gratitude.hint")}
             </p>
+            <div className="mb-3 w-full max-w-sm">
+              <SoundControl sound={sound} showTimer showPill={false} />
+            </div>
 
             <div style={{ marginTop: 24, width: "100%", maxWidth: 320 }}>
               {[0, 1, 2].map((i) => (

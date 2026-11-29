@@ -3,8 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
 import { X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { useAmbientSounds } from "@/hooks/useAmbientSounds";
-import { NatureSoundPicker } from "@/components/NatureSoundPicker";
+import { useModeSound } from "@/hooks/useModeSound";
+import { SoundControl } from "@/components/sound/SoundControl";
 
 const THERAPEUTIC_QUOTES = [
   "You don't have to finish. You just have to start.",
@@ -74,11 +74,9 @@ export default function FocusPage() {
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(false);
   const [label, setLabel] = useState("");
-  const [muted, setMuted] = useState(false);
-  const [soundsOpen, setSoundsOpen] = useState(false);
-  const sounds = useAmbientSounds("focus");
-  const fadeOutRef = useRef(sounds.fadeOut);
-  fadeOutRef.current = sounds.fadeOut;
+  const sound = useModeSound("focus");
+  const fadeOutRef = useRef(sound.fadeOut);
+  fadeOutRef.current = sound.fadeOut;
   const [liveCount, setLiveCount] = useState(() => 8 + Math.floor(Math.random() * 40));
   const [elapsedSecs, setElapsedSecs] = useState(0);
 
@@ -136,29 +134,25 @@ export default function FocusPage() {
     };
   }, []);
 
-  function handleStart() { void sounds.play({ master: muted ? 0 : 0.4 }); setRunning(true); }
-  function handlePause() { setRunning(false); sounds.pause(); }
+  function handleStart() {
+    if (sound.enabled) void sound.play();
+    setRunning(true);
+  }
+  function handlePause() { setRunning(false); sound.pause(); }
   function handleResume() {
-    void sounds.resume();
+    if (sound.enabled) void sound.resume();
     setRunning(true);
   }
   function handleEnd() {
     clearInterval(intervalRef.current);
     setRunning(false); setDone(false); setElapsedSecs(0);
-    sounds.stop();
+    sound.stop();
     const fromDailyPlan = new URLSearchParams(window.location.search).get("from") === "daily-plan";
     setLocation(fromDailyPlan ? "/daily-plan" : "/dashboard");
   }
   function handleStartAnother() {
     setDone(false); setTimeLeft(duration * 60); setElapsedSecs(0); setRunning(false);
-    sounds.stop();
-  }
-  function toggleMute() {
-    setMuted(current => {
-      const next = !current;
-      sounds.setMuted(next);
-      return next;
-    });
+    sound.stop();
   }
 
   const totalSeconds = duration * 60;
@@ -188,37 +182,9 @@ export default function FocusPage() {
         <X size={18} />
       </button>
 
-      <button onClick={() => setSoundsOpen(true)} type="button" aria-label={t("nature.picker.open")} data-testid="focus-sounds"
-        style={{ position: "absolute", top: 20, right: 72, zIndex: 60, width: 44, height: 44,
-          borderRadius: "50%", background: "rgba(0,0,0,0.35)", border: "none",
-          color: "#C8D5B9", cursor: "pointer", display: "flex", alignItems: "center",
-          justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
-        ♪
-      </button>
-
-      <button onClick={toggleMute} type="button" aria-label={t("focus.mute.ariaLabel")}
-        style={{ position: "absolute", top: 20, right: 20, zIndex: 60, width: 44, height: 44,
-          borderRadius: "50%", background: "rgba(0,0,0,0.35)", border: "none",
-          color: "#C8D5B9", fontSize: 20, cursor: "pointer", display: "flex",
-          alignItems: "center", justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
-        {muted ? "🔇" : "🔊"}
-      </button>
-
-      <NatureSoundPicker
-        open={soundsOpen}
-        onClose={() => setSoundsOpen(false)}
-        layers={sounds.mix.layers}
-        timer={sounds.timer}
-        playing={sounds.playing}
-        layerLimit={sounds.layerLimit}
-        error={sounds.error}
-        cached={sounds.cached}
-        onToggle={(id) => { void sounds.toggleLayer(id); }}
-        onVolume={sounds.setVolume}
-        onTimer={sounds.setTimer}
-        onPlay={() => { void sounds.play({ master: 0.4 }); }}
-        onPause={sounds.pause}
-      />
+      <div className="absolute end-3 top-4 z-[70] max-w-[min(100%-1.5rem,18rem)]">
+        <SoundControl sound={sound} invitePlacement="none" />
+      </div>
 
       <div className="relative z-10 pt-20 text-center">
         <p style={{ fontSize: 13, color: "#C8D5B9", letterSpacing: 3,
