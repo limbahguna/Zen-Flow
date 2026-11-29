@@ -111,6 +111,16 @@ export function StressCheckCard({
           )}
           {threeDayElevated && <p className="mt-2 text-sm text-[#C8D5B9]">{t("stress.elevated3")}</p>}
           {today.level === "high" && <p className="mt-2 text-sm text-[#C8D5B9]">{t("stress.high.support")}</p>}
+          {(today.level === "elevated" || today.level === "high") && (
+            <button
+              type="button"
+              data-testid="dashboard-stress-curhat"
+              onClick={() => setLocation("/curhat")}
+              className="mt-3 text-start text-sm font-medium text-[#C8D5B9]"
+            >
+              {t("curhat.entry.stress")}
+            </button>
+          )}
           {actions.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {actions.map((key, index) => (

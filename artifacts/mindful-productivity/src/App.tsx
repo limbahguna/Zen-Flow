@@ -11,6 +11,7 @@ import DashboardPage from "@/pages/dashboard";
 import PracticePage from "@/pages/practice";
 import SleepPage from "@/pages/sleep";
 import CoachPage from "@/pages/coach";
+import CurhatPage from "@/pages/curhat";
 import ProfilePage from "@/pages/profile";
 import PrivacyPage from "@/pages/privacy";
 import DeleteAccountPage from "@/pages/delete-account";
@@ -177,6 +178,11 @@ function Router() {
       <Route path="/coach">
         <ProtectedRoute>
           <CoachPage />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/curhat">
+        <ProtectedRoute>
+          <CurhatPage />
         </ProtectedRoute>
       </Route>
       <Route path="/profile">

@@ -11,7 +11,7 @@ export function BottomNav() {
   const NAV_ITEMS = [
     { path: "/dashboard", labelKey: "nav.home",     icon: Home },
     { path: "/practice",  labelKey: "nav.practice", icon: Leaf },
-    { path: "/coach",     labelKey: "nav.coach",    icon: Bot  },
+    { path: "/curhat",    labelKey: "nav.curhat",   icon: Bot  },
     { path: "/profile",   labelKey: "nav.profile",  icon: User },
   ];
 

@@ -62,7 +62,7 @@ describe("BottomNav — real component with LanguageProvider", () => {
     expect(nav.className).toContain("fixed");
     expect(nav.className).toContain("bottom-0");
 
-    for (const target of ["home", "practice", "coach", "profile"]) {
+    for (const target of ["home", "practice", "curhat", "profile"]) {
       const button = screen.getByTestId(`nav-${target}`);
       expect(nav.contains(button)).toBe(true);
       expect(button.className).toContain("h-full");
@@ -76,7 +76,7 @@ describe("BottomNav — real component with LanguageProvider", () => {
 
     expect(screen.getByTestId("nav-home").getAttribute("aria-label")).toBe("Home");
     expect(screen.getByTestId("nav-practice").getAttribute("aria-label")).toBe("Practice");
-    expect(screen.getByTestId("nav-coach").getAttribute("aria-label")).toBe("Companion");
+    expect(screen.getByTestId("nav-curhat").getAttribute("aria-label")).toBe("Talk it out");
     expect(screen.getByTestId("nav-profile").getAttribute("aria-label")).toBe("Profile");
   });
 
@@ -100,7 +100,7 @@ describe("BottomNav — real component with LanguageProvider", () => {
     // Real BottomNav must now show Japanese labels
     expect(screen.getByTestId("nav-home").getAttribute("aria-label")).toBe("ホーム");
     expect(screen.getByTestId("nav-practice").getAttribute("aria-label")).toBe("練習");
-    expect(screen.getByTestId("nav-coach").getAttribute("aria-label")).toBe("コンパニオン");
+    expect(screen.getByTestId("nav-curhat").getAttribute("aria-label")).toBe("話してみる");
     expect(screen.getByTestId("nav-profile").getAttribute("aria-label")).toBe("プロフィール");
   });
 
@@ -125,7 +125,7 @@ describe("BottomNav — real component with LanguageProvider", () => {
 
     expect(screen.getByTestId("nav-home").getAttribute("aria-label")).toBe("Beranda");
     expect(screen.getByTestId("nav-practice").getAttribute("aria-label")).toBe("Latihan");
-    expect(screen.getByTestId("nav-coach").getAttribute("aria-label")).toBe("Teman");
+    expect(screen.getByTestId("nav-curhat").getAttribute("aria-label")).toBe("Teman Curhat");
     expect(screen.getByTestId("nav-profile").getAttribute("aria-label")).toBe("Profil");
   });
 

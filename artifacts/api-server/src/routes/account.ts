@@ -96,6 +96,9 @@ router.delete("/account", async (_req, res) => {
   const supabaseTables = [
     "user_stress_estimates",
     "user_mood_checkins",
+    "curhat_messages",
+    "curhat_sessions",
+    "curhat_memory",
     "lesson_progress",
     "journal_entries",
     "fear_settings",
