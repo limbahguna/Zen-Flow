@@ -18,7 +18,6 @@ workflows:
         # Paste the numeric App Store Connect Apple ID into the kindease_env
         # group as APP_STORE_APPLE_ID after the app record exists. Until then
         # the build-number step falls back to BUILD_NUMBER.
-        APP_STORE_APPLE_ID: ""
       node: 22
       xcode: latest
     scripts:
