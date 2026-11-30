@@ -25,13 +25,14 @@ export default defineConfig(async ({ command, mode }) => {
     const supabaseProjectUrl = process.env.VITE_SUPABASE_URL || buildEnv.VITE_SUPABASE_URL;
     const supabaseAnonKey =
       process.env.VITE_SUPABASE_ANON_KEY || buildEnv.VITE_SUPABASE_ANON_KEY;
+    const isNativeProductionBuild = mode === "android" || mode === "ios";
     const requireSupabase =
-      mode === "android" || process.env.HOSTINGER_WEB_BUILD === "1";
+      isNativeProductionBuild || process.env.HOSTINGER_WEB_BUILD === "1";
 
     if (requireSupabase && !supabaseProjectUrl) {
       throw new Error(
-        mode === "android"
-          ? "Android builds require API and Supabase project URLs."
+        isNativeProductionBuild
+          ? "Native builds require API and Supabase project URLs."
           : "Hostinger web builds require VITE_SUPABASE_URL.",
       );
     }
@@ -44,16 +45,16 @@ export default defineConfig(async ({ command, mode }) => {
         supabaseUrl.hostname.includes("replit")
       ) {
         throw new Error(
-          mode === "android"
-            ? "Android builds require a valid HTTPS Supabase project URL."
+          isNativeProductionBuild
+            ? "Native builds require a valid HTTPS Supabase project URL."
             : "Web builds require a valid HTTPS Supabase project URL.",
         );
       }
     }
     if (requireSupabase && !supabaseAnonKey) {
       throw new Error(
-        mode === "android"
-          ? "Android builds require the Supabase anonymous key."
+        isNativeProductionBuild
+          ? "Native builds require the Supabase anonymous key."
           : "Hostinger web builds require VITE_SUPABASE_ANON_KEY.",
       );
     }
@@ -77,7 +78,7 @@ export default defineConfig(async ({ command, mode }) => {
       react(),
       tailwindcss(),
       ...(!isBuild ? [runtimeErrorOverlay()] : []),
-      // ── Capacitor Android WebView compatibility ──────────────────────────────
+      // ── Capacitor WebView compatibility (Android + iOS) ─────────────────────
       // Vite emits `crossorigin` on <link rel="stylesheet"> tags to enable
       // subresource integrity checking. However, Capacitor's WebViewAssetLoader
       // serves local assets without CORS response headers.  When `crossorigin`
@@ -87,10 +88,10 @@ export default defineConfig(async ({ command, mode }) => {
       // so that <link rel="preconnect" crossorigin> (needed for Google Fonts) and
       // <script type="module" crossorigin> (needed for ES module loading) are left
       // untouched.
-      ...(mode === "android"
+      ...(mode === "android" || mode === "ios"
         ? [
             {
-              name: "capacitor-android-css-fix",
+              name: "capacitor-native-css-fix",
               transformIndexHtml(html: string): string {
                 // Remove crossorigin only from stylesheet <link> tags.
                 return html.replace(

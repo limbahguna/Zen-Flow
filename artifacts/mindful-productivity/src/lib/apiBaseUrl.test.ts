@@ -101,7 +101,7 @@ describe("runtime API origin", () => {
 });
 
 describe("build-time API origin", () => {
-  it("forces Android production onto the canonical HTTPS origin", () => {
+  it("forces Android and iOS production onto the canonical HTTPS origin", () => {
     expect(
       resolveBuildTimeApiBaseUrl({
         command: "build",
@@ -112,7 +112,7 @@ describe("build-time API origin", () => {
     expect(
       resolveBuildTimeApiBaseUrl({
         command: "build",
-        mode: "android",
+        mode: "ios",
         envValue: "",
       }),
     ).toBe(CANONICAL_PRODUCTION_API_ORIGIN);

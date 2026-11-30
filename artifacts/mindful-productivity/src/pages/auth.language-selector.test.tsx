@@ -36,7 +36,9 @@ vi.mock("@/lib/native", () => ({
   OAUTH_FINISHED_EVENT: "mindful-oauth-finished",
   OAUTH_SUCCESS_EVENT: "mindful-oauth-success",
   isNativeApp: () => mocks.native,
+  shouldOfferAppleSignIn: () => false,
   openGoogleSignIn: vi.fn(async () => ({ error: null })),
+  openAppleSignIn: vi.fn(async () => ({ error: null })),
   requestPasswordReset: vi.fn(async () => ({ error: null })),
 }));
 

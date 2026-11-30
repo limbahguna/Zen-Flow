@@ -1,0 +1,62 @@
+workflows:
+  ios-release:
+    name: KindEase iOS Release
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: codemagic
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.kindease.app
+      groups:
+        - kindease_env
+      vars:
+        BUNDLE_ID: com.kindease.app
+        XCODE_WORKSPACE: artifacts/mindful-productivity/ios/App/App.xcworkspace
+        XCODE_SCHEME: App
+        # Paste the numeric App Store Connect Apple ID into the kindease_env
+        # group as APP_STORE_APPLE_ID after the app record exists. Until then
+        # the build-number step falls back to BUILD_NUMBER.
+        APP_STORE_APPLE_ID: ""
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Enable pnpm
+        script: |
+          corepack enable
+          corepack prepare pnpm@10.26.1 --activate
+      - name: Install dependencies
+        script: |
+          pnpm install --frozen-lockfile
+      - name: Build iOS web bundle
+        script: |
+          pnpm --filter @workspace/mindful-productivity run build:ios:web
+      - name: Sync Capacitor iOS
+        script: |
+          pnpm --filter @workspace/mindful-productivity exec cap sync ios
+          cd artifacts/mindful-productivity/ios/App
+          if [ -f Podfile ]; then
+            pod install
+          fi
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles
+      - name: Set build number
+        script: |
+          cd artifacts/mindful-productivity/ios/App
+          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo "${BUILD_NUMBER:-0}")
+          agvtool new-version -all $((LATEST_BUILD_NUMBER + 1))
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

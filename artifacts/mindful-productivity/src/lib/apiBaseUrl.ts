@@ -70,9 +70,12 @@ export function resolveApiOrigin(ctx: ApiRuntimeContext): string {
   const normalized = normalizeApiOrigin(ctx.rawEnv);
   const isDev = ctx.isDev ?? ctx.mode === "development";
   const isNative = Boolean(ctx.isNative);
-  const androidProduction = ctx.mode === "android" || (isNative && !isDev);
+  const nativeProduction =
+    ctx.mode === "android" ||
+    ctx.mode === "ios" ||
+    (isNative && !isDev);
 
-  if (androidProduction) {
+  if (nativeProduction) {
     return CANONICAL_PRODUCTION_API_ORIGIN;
   }
 
@@ -90,7 +93,10 @@ export function resolveApiUrl(path: string, ctx: ApiRuntimeContext): string {
 export function resolveBuildTimeApiBaseUrl(ctx: ApiBuildContext): string {
   const normalized = normalizeApiOrigin(ctx.envValue);
 
-  if (ctx.command === "build" && ctx.mode === "android") {
+  if (
+    ctx.command === "build" &&
+    (ctx.mode === "android" || ctx.mode === "ios")
+  ) {
     return CANONICAL_PRODUCTION_API_ORIGIN;
   }
 

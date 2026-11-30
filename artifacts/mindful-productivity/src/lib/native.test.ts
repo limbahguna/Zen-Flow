@@ -2,22 +2,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   native: true,
+  platform: "android" as string,
   launchUrl: null as null | { url: string },
   appListeners: new Map<string, (...args: any[]) => any>(),
   browserListeners: new Map<string, (...args: any[]) => any>(),
   appAddListener: vi.fn(),
   getLaunchUrl: vi.fn(),
   signInWithOAuth: vi.fn(),
+  signInWithIdToken: vi.fn(),
   resetPasswordForEmail: vi.fn(),
   exchangeCodeForSession: vi.fn(),
   setSession: vi.fn(),
   browserOpen: vi.fn(),
   browserClose: vi.fn(),
+  appleAuthorize: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: () => mocks.native,
+    getPlatform: () => mocks.platform,
+  },
+}));
+
+vi.mock("@capacitor-community/apple-sign-in", () => ({
+  SignInWithApple: {
+    authorize: (...args: unknown[]) => mocks.appleAuthorize(...args),
   },
 }));
 
@@ -47,6 +57,7 @@ vi.mock("./supabase", () => ({
   default: {
     auth: {
       signInWithOAuth: mocks.signInWithOAuth,
+      signInWithIdToken: mocks.signInWithIdToken,
       resetPasswordForEmail: mocks.resetPasswordForEmail,
       exchangeCodeForSession: mocks.exchangeCodeForSession,
       setSession: mocks.setSession,
@@ -55,6 +66,8 @@ vi.mock("./supabase", () => ({
 }));
 
 import {
+  ANDROID_AUTH_REDIRECT,
+  IOS_AUTH_REDIRECT,
   NATIVE_AUTH_REDIRECT,
   OAUTH_BROWSER_FINISH_GRACE_MS,
   OAUTH_CALLBACK_TIMEOUT_MS,
@@ -63,36 +76,53 @@ import {
   OAUTH_SUCCESS_EVENT,
   PRODUCTION_AUTH_REDIRECT,
   PRODUCTION_PASSWORD_RESET_REDIRECT,
+  getNativeAuthRedirect,
   getWebAuthRedirect,
   handleOAuthCallbackUrl,
   initializeNativeRuntime,
+  openAppleSignIn,
   openGoogleSignIn,
   requestPasswordReset,
+  shouldOfferAppleSignIn,
 } from "./native";
 
 describe("native Google OAuth", () => {
   beforeEach(() => {
     mocks.native = true;
+    mocks.platform = "android";
     mocks.launchUrl = null;
     mocks.appListeners.clear();
     mocks.browserListeners.clear();
     mocks.appAddListener.mockClear();
     mocks.getLaunchUrl.mockClear();
     mocks.signInWithOAuth.mockReset();
+    mocks.signInWithIdToken.mockReset();
     mocks.resetPasswordForEmail.mockReset();
     mocks.exchangeCodeForSession.mockReset();
     mocks.setSession.mockReset();
     mocks.browserOpen.mockReset();
     mocks.browserClose.mockReset();
+    mocks.appleAuthorize.mockReset();
     mocks.signInWithOAuth.mockResolvedValue({
       data: { url: "https://accounts.google.com/oauth" },
       error: null,
     });
+    mocks.signInWithIdToken.mockResolvedValue({ error: null });
     mocks.resetPasswordForEmail.mockResolvedValue({ error: null });
     mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
     mocks.setSession.mockResolvedValue({ error: null });
     mocks.browserOpen.mockResolvedValue(undefined);
     mocks.browserClose.mockResolvedValue(undefined);
+    mocks.appleAuthorize.mockResolvedValue({
+      response: {
+        user: "apple-user",
+        email: "person@example.com",
+        givenName: "Pat",
+        familyName: "Lee",
+        identityToken: "apple-identity-token",
+        authorizationCode: "apple-code",
+      },
+    });
     window.localStorage.clear();
     window.history.replaceState(null, "", "/auth");
   });
@@ -121,16 +151,63 @@ describe("native Google OAuth", () => {
     const result = await openGoogleSignIn();
 
     expect(result.error).toBeNull();
+    expect(NATIVE_AUTH_REDIRECT).toBe(ANDROID_AUTH_REDIRECT);
+    expect(getNativeAuthRedirect()).toBe(ANDROID_AUTH_REDIRECT);
     expect(mocks.signInWithOAuth).toHaveBeenCalledWith({
       provider: "google",
       options: {
-        redirectTo: NATIVE_AUTH_REDIRECT,
+        redirectTo: ANDROID_AUTH_REDIRECT,
         skipBrowserRedirect: true,
       },
     });
     expect(mocks.browserOpen).toHaveBeenCalledWith({
       url: "https://accounts.google.com/oauth",
     });
+  });
+
+  it("uses the iOS deep link for Google OAuth on iOS", async () => {
+    mocks.platform = "ios";
+
+    const result = await openGoogleSignIn();
+
+    expect(result.error).toBeNull();
+    expect(getNativeAuthRedirect()).toBe(IOS_AUTH_REDIRECT);
+    expect(mocks.signInWithOAuth).toHaveBeenCalledWith({
+      provider: "google",
+      options: {
+        redirectTo: IOS_AUTH_REDIRECT,
+        skipBrowserRedirect: true,
+      },
+    });
+  });
+
+  it("offers Sign in with Apple on iOS only and exchanges the identity token", async () => {
+    expect(shouldOfferAppleSignIn()).toBe(false);
+    mocks.platform = "ios";
+    expect(shouldOfferAppleSignIn()).toBe(true);
+
+    const result = await openAppleSignIn();
+
+    expect(result.error).toBeNull();
+    expect(mocks.appleAuthorize).toHaveBeenCalledOnce();
+    expect(mocks.signInWithIdToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "apple",
+        token: "apple-identity-token",
+        nonce: expect.any(String),
+      }),
+    );
+    expect(window.location.pathname).toBe("/dashboard");
+  });
+
+  it("accepts the iOS auth callback scheme", async () => {
+    mocks.platform = "ios";
+    await openGoogleSignIn();
+
+    await handleOAuthCallbackUrl(`${IOS_AUTH_REDIRECT}?code=ios-pkce-code`);
+
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith("ios-pkce-code");
+    expect(window.location.pathname).toBe("/dashboard");
   });
 
   it("returns a visible error when native OAuth has no authorization URL", async () => {
@@ -153,7 +230,7 @@ describe("native Google OAuth", () => {
     expect(result.error).toBeNull();
     expect(mocks.resetPasswordForEmail).toHaveBeenCalledWith(
       "person@example.com",
-      { redirectTo: NATIVE_AUTH_REDIRECT },
+      { redirectTo: ANDROID_AUTH_REDIRECT },
     );
   });
 

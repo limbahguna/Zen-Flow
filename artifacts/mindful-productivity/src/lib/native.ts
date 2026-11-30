@@ -1,18 +1,30 @@
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
+import { SignInWithApple } from "@capacitor-community/apple-sign-in";
 import supabase from "./supabase";
 
-export const NATIVE_AUTH_REDIRECT =
+/** Android deep-link redirect (matches Play Store applicationId). */
+export const ANDROID_AUTH_REDIRECT =
   "com.davidhendrya.mindfulspace://auth/callback";
+/** iOS deep-link redirect (matches App Store bundle ID com.kindease.app). */
+export const IOS_AUTH_REDIRECT = "com.kindease.app://auth/callback";
+/** @deprecated Prefer getNativeAuthRedirect(); kept for Android-default callers/tests. */
+export const NATIVE_AUTH_REDIRECT = ANDROID_AUTH_REDIRECT;
 export const PRODUCTION_AUTH_REDIRECT = "https://kindease.app";
 export const PRODUCTION_PASSWORD_RESET_REDIRECT =
   "https://kindease.app/reset-password";
+export const IOS_BUNDLE_ID = "com.kindease.app";
 export const OAUTH_ERROR_EVENT = "mindful-oauth-error";
 export const OAUTH_FINISHED_EVENT = "mindful-oauth-finished";
 export const OAUTH_SUCCESS_EVENT = "mindful-oauth-success";
 export const OAUTH_CALLBACK_TIMEOUT_MS = 15_000;
 export const OAUTH_BROWSER_FINISH_GRACE_MS = 3_000;
+
+const AUTH_CALLBACK_PROTOCOLS = new Set([
+  "com.davidhendrya.mindfulspace:",
+  "com.kindease.app:",
+]);
 
 const callbackOperations = new Map<string, Promise<void>>();
 const handledCallbacks = new Set<string>();
@@ -25,6 +37,41 @@ let browserFinishedGraceTimer: number | null = null;
 
 export function isNativeApp(): boolean {
   return Capacitor.isNativePlatform();
+}
+
+export function getNativePlatform(): string {
+  return Capacitor.getPlatform();
+}
+
+export function isIosNative(): boolean {
+  return isNativeApp() && getNativePlatform() === "ios";
+}
+
+/** Show Sign in with Apple on iOS (Guideline 4.8). Not shown on Android. */
+export function shouldOfferAppleSignIn(): boolean {
+  return isIosNative();
+}
+
+export function getNativeAuthRedirect(): string {
+  return getNativePlatform() === "ios"
+    ? IOS_AUTH_REDIRECT
+    : ANDROID_AUTH_REDIRECT;
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const data = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function createAppleNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
 }
 
 type AuthLocation = Pick<Location, "hostname" | "origin">;
@@ -211,7 +258,7 @@ export async function openGoogleSignIn(): Promise<{ error: Error | null }> {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: native ? NATIVE_AUTH_REDIRECT : getWebAuthRedirect(),
+        redirectTo: native ? getNativeAuthRedirect() : getWebAuthRedirect(),
         ...(native ? { skipBrowserRedirect: true } : {}),
       },
     });
@@ -254,7 +301,7 @@ export async function requestPasswordReset(
   try {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: native
-        ? NATIVE_AUTH_REDIRECT
+        ? getNativeAuthRedirect()
         : PRODUCTION_PASSWORD_RESET_REDIRECT,
     });
     if (error && native) cancelPasswordRecoveryAttempt();
@@ -262,6 +309,53 @@ export async function requestPasswordReset(
   } catch (error) {
     if (native) cancelPasswordRecoveryAttempt();
     return { error: toError(error, "Password reset could not be started.") };
+  }
+}
+
+/**
+ * Native Sign in with Apple via ASAuthorization, then Supabase ID token exchange.
+ * Shown on iOS only (Guideline 4.8 when Google is also offered).
+ */
+export async function openAppleSignIn(): Promise<{ error: Error | null }> {
+  if (!shouldOfferAppleSignIn()) {
+    return {
+      error: new Error("Sign in with Apple is only available on iOS."),
+    };
+  }
+
+  try {
+    const rawNonce = createAppleNonce();
+    const hashedNonce = await sha256Hex(rawNonce);
+    const apple = await SignInWithApple.authorize({
+      clientId: IOS_BUNDLE_ID,
+      redirectURI: IOS_AUTH_REDIRECT,
+      scopes: "email name",
+      nonce: hashedNonce,
+    });
+
+    const identityToken = apple.response.identityToken;
+    if (!identityToken) {
+      return {
+        error: new Error("Sign in with Apple returned no identity token."),
+      };
+    }
+
+    const { error } = await withTimeout(
+      supabase.auth.signInWithIdToken({
+        provider: "apple",
+        token: identityToken,
+        nonce: rawNonce,
+      }),
+    );
+
+    if (error) {
+      return { error: toError(error, "Sign in with Apple could not be completed.") };
+    }
+
+    finishOAuthSuccess();
+    return { error: null };
+  } catch (error) {
+    return { error: toError(error, "Sign in with Apple could not be started.") };
   }
 }
 
@@ -280,7 +374,7 @@ export async function handleOAuthCallbackUrl(url: string): Promise<void> {
   }
 
   if (
-    callbackUrl.protocol !== "com.davidhendrya.mindfulspace:" ||
+    !AUTH_CALLBACK_PROTOCOLS.has(callbackUrl.protocol) ||
     callbackUrl.hostname !== "auth" ||
     callbackUrl.pathname !== "/callback"
   ) {

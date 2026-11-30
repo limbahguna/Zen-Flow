@@ -13,8 +13,10 @@ import {
   OAUTH_FINISHED_EVENT,
   OAUTH_SUCCESS_EVENT,
   isNativeApp,
+  openAppleSignIn,
   openGoogleSignIn,
   requestPasswordReset,
+  shouldOfferAppleSignIn,
 } from "@/lib/native";
 import LanguageSelector from "@/components/LanguageSelector";
 import { trackEvent } from "@/lib/analytics";
@@ -35,8 +37,10 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [appleLoading, setAppleLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const offerAppleSignIn = shouldOfferAppleSignIn();
 
   useEffect(() => {
     if (!authLoading && user) {
@@ -94,6 +98,33 @@ export default function AuthPage() {
       setGoogleLoading(false);
     }
     // On web the page redirects; on native the callback finishes the flow.
+  };
+
+  const handleAppleLogin = async () => {
+    setAppleLoading(true);
+    try {
+      const { error } = await openAppleSignIn();
+      if (error) {
+        toast({
+          title: t("auth.apple.failed"),
+          description: error.message,
+          variant: "destructive",
+        });
+        setAppleLoading(false);
+        return;
+      }
+      trackEvent("auth_sign_in_success", { method: "apple" });
+      setLocation("/dashboard");
+    } catch (error) {
+      toast({
+        title: t("auth.apple.failed"),
+        description:
+          error instanceof Error ? error.message : t("auth.apple.failed"),
+        variant: "destructive",
+      });
+    } finally {
+      setAppleLoading(false);
+    }
   };
 
   const handleSignIn = async (e: React.FormEvent) => {
@@ -183,7 +214,7 @@ export default function AuthPage() {
               <button
                 type="button"
                 onClick={handleGoogleLogin}
-                disabled={googleLoading}
+                disabled={googleLoading || appleLoading}
                 data-testid="button-google-login"
                 dir="ltr"
                 className="w-full h-12 rounded-xl flex flex-row items-center justify-center gap-3 transition-opacity duration-200 disabled:opacity-60"
@@ -204,6 +235,30 @@ export default function AuthPage() {
                 </svg>
                 {googleLoading ? t("auth.google.redirecting") : t("auth.google.cta")}
               </button>
+
+              {offerAppleSignIn ? (
+                <button
+                  type="button"
+                  onClick={handleAppleLogin}
+                  disabled={appleLoading || googleLoading}
+                  data-testid="button-apple-login"
+                  dir="ltr"
+                  className="mt-3 w-full h-12 rounded-xl flex flex-row items-center justify-center gap-3 transition-opacity duration-200 disabled:opacity-60"
+                  style={{
+                    backgroundColor: "#000000",
+                    color: "#FFFFFF",
+                    border: "0.5px solid #2D3A2E",
+                    fontFamily: "DM Sans, sans-serif",
+                    fontSize: "15px",
+                    fontWeight: 500,
+                  }}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor">
+                    <path d="M16.365 1.43c0 1.14-.46 2.22-1.2 3.02-.78.86-2.06 1.52-3.14 1.43-.14-1.1.42-2.26 1.14-3.05.78-.88 2.14-1.52 3.2-1.4zM20.5 17.2c-.56 1.28-.83 1.85-1.55 2.98-1 1.56-2.4 3.5-4.15 3.52-1.56.02-1.96-1.02-4.08-1-2.12.02-2.56 1.03-4.12 1.01-1.74-.02-3.07-1.78-4.07-3.34C.7 17.64-.4 13.2 1.3 10.2c1.1-1.95 2.84-3.1 4.5-3.1 1.7 0 2.77 1.05 4.18 1.05 1.37 0 2.2-1.06 4.18-1.06 1.5 0 3.08.82 4.18 2.24-3.67 2.01-3.08 7.24.16 7.87z" />
+                  </svg>
+                  {appleLoading ? t("auth.apple.redirecting") : t("auth.apple.cta")}
+                </button>
+              ) : null}
 
               {/* Divider */}
               <div className="flex items-center gap-3 my-4">

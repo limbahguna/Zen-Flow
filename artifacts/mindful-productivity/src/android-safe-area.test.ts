@@ -44,12 +44,12 @@ describe("Android edge-to-edge safe area", () => {
   });
 
   it("paints every root layer dark without reserving space above the dashboard hero", () => {
-    const html = readProjectFile("index.html");
+    const boot = readProjectFile("src/boot-background.css");
     const css = readProjectFile("src/index.css");
     const app = readProjectFile("src/App.tsx");
     const dashboard = readProjectFile("src/pages/dashboard.tsx");
 
-    expect(html).toMatch(/html,\s*body,\s*#root\s*\{[\s\S]*background:\s*#1A1E1A/);
+    expect(boot).toMatch(/html,\s*body,\s*#root\s*\{[\s\S]*background:\s*#1a1e1a/i);
     expect(css).toMatch(
       /html,\s*body,\s*#root\s*\{[\s\S]*background-color:\s*#1A1E1A/,
     );
