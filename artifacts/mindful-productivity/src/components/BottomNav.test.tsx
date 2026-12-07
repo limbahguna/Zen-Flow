@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, act } from "@testing-library/react";
 import { Router } from "wouter";
+import { memoryLocation } from "wouter/memory-location";
 import { LanguageProvider, useLanguage } from "@/context/LanguageContext";
 import { BottomNav } from "./BottomNav";
 import type { LanguageCode } from "@/lib/translations";
@@ -78,6 +79,23 @@ describe("BottomNav — real component with LanguageProvider", () => {
     expect(screen.getByTestId("nav-practice").getAttribute("aria-label")).toBe("Practice");
     expect(screen.getByTestId("nav-curhat").getAttribute("aria-label")).toBe("Talk it out");
     expect(screen.getByTestId("nav-profile").getAttribute("aria-label")).toBe("Profile");
+  });
+
+  it("opens /talk from the talk tab and stays active on the old /curhat path", () => {
+    const location = memoryLocation({ path: "/curhat", record: true });
+    render(
+      <LanguageProvider>
+        <Router hook={location.hook}>
+          <BottomNav />
+        </Router>
+      </LanguageProvider>,
+    );
+    const tab = screen.getByTestId("nav-curhat");
+    expect(tab.className).toContain("text-[#C8D5B9]");
+    act(() => {
+      tab.click();
+    });
+    expect(location.history?.at(-1)).toBe("/talk");
   });
 
   it("document direction is ltr for English (default)", () => {

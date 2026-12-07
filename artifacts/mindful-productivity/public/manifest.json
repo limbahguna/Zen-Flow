@@ -79,6 +79,13 @@
       "description": "Chat with your AI coach",
       "url": "/coach",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Talk it out",
+      "short_name": "Talk",
+      "description": "Talk something through",
+      "url": "/talk",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

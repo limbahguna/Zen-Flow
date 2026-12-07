@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useCompanionVoice } from "@/hooks/useCompanionVoice";
+import { formatVoiceElapsed } from "@/lib/companionVoice";
 import { useStressCheck } from "@/hooks/useStressCheck";
 import { listMoodCheckIns } from "@/lib/moodCheckins";
 import { stressFactorKeys } from "@/lib/stressEstimate";
@@ -45,6 +46,8 @@ export default function CurhatPage() {
   const [consent, setConsent] = useState(() => loadCurhatConsent());
   const [messages, setMessages] = useState<CurhatChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const inputRef = useRef(input);
+  inputRef.current = input;
   const [sending, setSending] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [moodBefore, setMoodBefore] = useState<number | null>(null);
@@ -78,6 +81,13 @@ export default function CurhatPage() {
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, sending]);
+
+  useEffect(() => {
+    document.title = `${t("curhat.title")} · KindEase`;
+    return () => {
+      document.title = "KindEase";
+    };
+  }, [t]);
 
   async function ensureSession(): Promise<string | null> {
     if (!consent) return sessionId;
@@ -276,27 +286,54 @@ export default function CurhatPage() {
         </div>
 
         <div className="sticky bottom-16 space-y-2 border-t border-[#2D3A2E] bg-background pt-3">
+          {!voice.supported && (
+            <p className="text-xs text-[#7A8A72]" data-testid="curhat-voice-unsupported">{t("curhat.voice.unsupported")}</p>
+          )}
+          {voice.permissionDenied && (
+            <p className="text-xs text-[#D4806A]" data-testid="curhat-voice-permission">{t("curhat.voice.permission")}</p>
+          )}
+          {voice.failed && (
+            <p className="text-xs text-[#D4806A]" data-testid="curhat-voice-failed">{t("curhat.voice.failed")}</p>
+          )}
+          {voice.recording && (
+            <p className="text-xs text-[#C8D5B9]" data-testid="curhat-voice-listening">
+              {t("curhat.voice.listening")}
+              <span className="ms-2 ltr-nums tabular-nums" dir="ltr">{formatVoiceElapsed(voice.elapsed)}</span>
+              <span className="ms-2">{t("curhat.voice.tapToStop")}</span>
+            </p>
+          )}
           <div className="flex items-center gap-2">
             <textarea
               value={input}
-              onChange={(event) => setInput(event.target.value)}
+              onChange={(event) => {
+                inputRef.current = event.target.value;
+                setInput(event.target.value);
+              }}
               rows={2}
               placeholder={t("curhat.placeholder")}
               className="min-h-11 flex-1 resize-none rounded-2xl border border-[#2D3A2E] bg-[#1E241E] px-3 py-2 text-sm text-[#E8EDE3]"
               data-testid="curhat-input"
             />
+            {voice.supported && (
             <button
               type="button"
-              aria-label={t("curhat.mic")}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-[#2D3A2E] text-[#C8D5B9]"
+              data-testid="curhat-mic"
+              aria-pressed={voice.recording}
+              aria-label={voice.recording ? t("curhat.voice.tapToStop") : t("curhat.mic")}
+              className={`flex h-11 w-11 items-center justify-center rounded-full border border-[#2D3A2E] text-[#E8EDE3] ${voice.recording ? "bg-[#D4806A] animate-pulse" : "text-[#C8D5B9]"}`}
               onClick={() => {
-                void voice.toggleRecording((text) => {
-                  setInput((prev) => (prev ? `${prev} ${text}` : text));
+                void voice.toggleRecording({
+                  read: () => inputRef.current,
+                  write: (next) => {
+                    inputRef.current = next;
+                    setInput(next);
+                  },
                 });
               }}
             >
               {voice.recording ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
             </button>
+            )}
             <button
               type="button"
               data-testid="curhat-send"

@@ -716,8 +716,9 @@ export default function CoachPage() {
           {voice.supported && (
             <button
               type="button"
-              onClick={() => void voice.toggleRecording((text) => {
-                setInput((current) => (current.trim() ? `${current.trim()} ${text}` : text));
+              onClick={() => void voice.toggleRecording({
+                read: () => input,
+                write: (next) => setInput(next),
               })}
               disabled={typing || quotaReached || !session?.access_token}
               aria-pressed={voice.recording}

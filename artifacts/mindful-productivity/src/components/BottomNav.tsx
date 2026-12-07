@@ -11,7 +11,7 @@ export function BottomNav() {
   const NAV_ITEMS = [
     { path: "/dashboard", labelKey: "nav.home",     icon: Home },
     { path: "/practice",  labelKey: "nav.practice", icon: Leaf },
-    { path: "/curhat",    labelKey: "nav.curhat",   icon: Bot  },
+    { path: "/talk",      labelKey: "nav.curhat",   icon: Bot  },
     { path: "/profile",   labelKey: "nav.profile",  icon: User },
   ];
 
@@ -27,7 +27,9 @@ export function BottomNav() {
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const label = t(item.labelKey);
-          const active = location === item.path || (item.path === "/practice" && location.startsWith("/practice"));
+          const active = item.path === "/talk"
+            ? location === "/talk" || location === "/curhat" || location.startsWith("/talk")
+            : location === item.path || (item.path === "/practice" && location.startsWith("/practice"));
           return (
             <button
               key={item.path}

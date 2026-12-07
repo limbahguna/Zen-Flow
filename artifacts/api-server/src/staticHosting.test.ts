@@ -110,6 +110,15 @@ describe("API routes with production frontend mounted", () => {
     expect(res.text).toContain("spa-shell");
   });
 
+  it("returns index.html for /talk and the /curhat bookmark", async () => {
+    const talk = await request.get("/talk");
+    const curhat = await request.get("/curhat");
+    expect(talk.status).toBe(200);
+    expect(talk.text).toContain("spa-shell");
+    expect(curhat.status).toBe(200);
+    expect(curhat.text).toContain("spa-shell");
+  });
+
   it("serves static assets from the public directory", async () => {
     const res = await request.get("/assets/app.js");
     expect(res.status).toBe(200);

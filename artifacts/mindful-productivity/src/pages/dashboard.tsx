@@ -958,7 +958,7 @@ export default function DashboardPage() {
             {t("dashboard.quickActions.title")}
           </h2>
           {([
-            { icon: HeartPulse,    iconColor: "#D4806A", iconBg: "#2D2018", title: t("curhat.title"), sub: t("curhat.entry.home"), action: () => setLocation("/curhat"), testId: "quick-curhat" },
+            { icon: HeartPulse,    iconColor: "#D4806A", iconBg: "#2D2018", title: t("curhat.title"), sub: t("curhat.entry.home"), action: () => setLocation("/talk"), testId: "quick-curhat" },
             { icon: Clock,         iconColor: "#D4B96A", iconBg: "#2D2410", title: t("dashboard.quickActions.focus"),    sub: t("dashboard.quickActions.focusSub"),    action: () => setLocation("/focus"),          testId: "quick-focus"    },
             ...(isAfter7PM ? [{ icon: Moon, iconColor: "#B08AD4", iconBg: "#2D2040", title: t("dashboard.quickActions.sleep"), sub: t("dashboard.quickActions.sleepSub"), action: () => setLocation("/sleep"), testId: "quick-sleep" }] : []),
             { icon: Wind,          iconColor: "#5BB8B8", iconBg: "#0F2D2D", title: t("dashboard.quickActions.breathe"),  sub: t("dashboard.quickActions.breatheSub"),  action: () => setBreathingOpen(true),         testId: "quick-breathe"  },

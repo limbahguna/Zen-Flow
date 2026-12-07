@@ -115,7 +115,7 @@ export function StressCheckCard({
             <button
               type="button"
               data-testid="dashboard-stress-curhat"
-              onClick={() => setLocation("/curhat")}
+              onClick={() => setLocation("/talk")}
               className="mt-3 text-start text-sm font-medium text-[#C8D5B9]"
             >
               {t("curhat.entry.stress")}

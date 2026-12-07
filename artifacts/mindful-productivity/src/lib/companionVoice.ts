@@ -85,6 +85,18 @@ export function shouldSpeakReply(input: {
   return input.readAloud && !input.crisisOpen && input.text.trim().length > 0;
 }
 
+/** Stop a listen after this much quiet once speech has started, or if nothing was heard. */
+export const VOICE_SILENCE_MS = 1800;
+
+/** Replace the in-progress utterance instead of appending each partial onto the last one. */
+export function composeVoiceDraft(prefix: string, spoken: string): string {
+  const next = spoken.trim();
+  if (!next) return prefix;
+  const base = prefix.replace(/\s+$/, "");
+  if (!base) return next;
+  return `${base} ${next}`;
+}
+
 export function formatVoiceElapsed(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const minutes = Math.floor(total / 60);
@@ -126,9 +138,12 @@ export function webVoiceInputSupported(): boolean {
 let activeRecognition: WebRecognition | null = null;
 let latestTranscript = "";
 
+export type ListenEndReason = "end" | "no-speech" | "denied";
+
 export function startWebRecognition(
   locale: string,
   onPartial: (text: string) => void,
+  onEnded?: (reason: ListenEndReason) => void,
 ): Promise<void> {
   const Ctor = recognitionCtor();
   if (!Ctor) return Promise.reject(new Error("unsupported"));
@@ -138,6 +153,13 @@ export function startWebRecognition(
   recognition.continuous = true;
   recognition.interimResults = true;
   latestTranscript = "";
+  let started = false;
+  let ended = false;
+  const finish = (reason: ListenEndReason) => {
+    if (ended) return;
+    ended = true;
+    onEnded?.(reason);
+  };
   recognition.onresult = (event) => {
     let text = "";
     for (let index = 0; index < event.results.length; index += 1) {
@@ -146,14 +168,24 @@ export function startWebRecognition(
     latestTranscript = text.trim();
     onPartial(latestTranscript);
   };
+  recognition.onend = () => {
+    if (started) finish("end");
+  };
   activeRecognition = recognition;
   return new Promise((resolve, reject) => {
     recognition.onerror = (event) => {
-      const denied = event.error === "not-allowed" || event.error === "service-not-allowed";
-      if (denied) reject(new Error("denied"));
+      const code = event.error ?? "";
+      const denied = code === "not-allowed" || code === "service-not-allowed";
+      if (denied) {
+        if (!started) reject(new Error("denied"));
+        else finish("denied");
+        return;
+      }
+      if (code === "no-speech" || code === "audio-capture") finish("no-speech");
     };
     try {
       recognition.start();
+      started = true;
       resolve();
     } catch (error) {
       activeRecognition = null;
@@ -252,6 +284,7 @@ let nativePartial = "";
 export async function beginListening(
   language: string,
   onPartial: (text: string) => void,
+  onEnded?: (reason: ListenEndReason) => void,
 ): Promise<"ok" | "denied" | "unavailable"> {
   if (Capacitor.isNativePlatform()) {
     try {
@@ -272,6 +305,9 @@ export async function beginListening(
         nativePartial = text;
         onPartial(text);
       });
+      await SpeechRecognition.addListener("listeningState", (data: { status?: string }) => {
+        if (data?.status === "stopped") onEnded?.("end");
+      });
       await SpeechRecognition.start({
         language: await nativeLocale(language),
         maxResults: 1,
@@ -286,7 +322,7 @@ export async function beginListening(
 
   if (!webVoiceInputSupported()) return "unavailable";
   try {
-    await startWebRecognition(chooseSpeechLocale(language), onPartial);
+    await startWebRecognition(chooseSpeechLocale(language), onPartial, onEnded);
     return "ok";
   } catch (error) {
     return error instanceof Error && error.message === "denied" ? "denied" : "unavailable";
