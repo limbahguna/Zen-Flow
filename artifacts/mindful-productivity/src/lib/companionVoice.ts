@@ -6,6 +6,7 @@
  */
 
 import { Capacitor } from "@capacitor/core";
+import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { pauseAmbientForSpeech, resumeAmbientAfterSpeech } from "./ambientAudio";
 
 export const TTS_RATE = 0.9;
@@ -81,12 +82,49 @@ export function shouldSpeakReply(input: {
   readAloud: boolean;
   crisisOpen: boolean;
   text: string;
+  force?: boolean;
 }): boolean {
-  return input.readAloud && !input.crisisOpen && input.text.trim().length > 0;
+  if (input.crisisOpen || input.text.trim().length === 0) return false;
+  return input.force === true || input.readAloud;
 }
 
-/** Stop a listen after this much quiet once speech has started, or if nothing was heard. */
+/** Nothing heard yet: the recognizer needs time to start before this fires. */
+export const VOICE_NO_SPEECH_MS = 7000;
+/** Quiet after the last non-empty partial. */
 export const VOICE_SILENCE_MS = 1800;
+/** Let the final partial arrive after the engine says it stopped. */
+export const VOICE_FINAL_GRACE_MS = 400;
+
+export function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: T) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(fallback), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        finish(value);
+      },
+      () => {
+        clearTimeout(timer);
+        finish(fallback);
+      },
+    );
+  });
+}
+
+function voiceDebug(event: string, detail?: unknown): void {
+  try {
+    if (typeof localStorage === "undefined" || localStorage.getItem("kindease_voice_debug") !== "1") return;
+  } catch {
+    return;
+  }
+  console.debug("[kindease-voice]", event, detail ?? "");
+}
 
 /** Replace the in-progress utterance instead of appending each partial onto the last one. */
 export function composeVoiceDraft(prefix: string, spoken: string): string {
@@ -138,7 +176,7 @@ export function webVoiceInputSupported(): boolean {
 let activeRecognition: WebRecognition | null = null;
 let latestTranscript = "";
 
-export type ListenEndReason = "end" | "no-speech" | "denied";
+export type ListenEndReason = "end" | "no-speech" | "denied" | "error";
 
 export function startWebRecognition(
   locale: string,
@@ -268,18 +306,65 @@ export function stopWebSpeech(): void {
   }
 }
 
-async function nativeLocale(language: string): Promise<string> {
-  try {
-    const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
-    const result = await SpeechRecognition.getSupportedLanguages();
-    const languages = (result.languages ?? []).map((item) => String(item));
-    return chooseSpeechLocale(language, languages);
-  } catch {
-    return chooseSpeechLocale(language);
+let cachedNativeLocales: string[] | null = null;
+let nativePartial = "";
+let nativeEnded = false;
+let nativeStopGrace: number | null = null;
+let nativeOnEnded: ((reason: ListenEndReason) => void) | null = null;
+let nativeRetryUsed = false;
+let nativeStartOptions: { language: string; maxResults: number; partialResults: boolean; popup: boolean } | null = null;
+
+export let lastNativeError: { code: number; message: string } | null = null;
+
+export function resetNativeVoiceSession(): void {
+  cachedNativeLocales = null;
+  nativePartial = "";
+  nativeEnded = false;
+  nativeRetryUsed = false;
+  lastNativeError = null;
+  nativeOnEnded = null;
+  nativeStartOptions = null;
+  if (nativeStopGrace != null) {
+    clearTimeout(nativeStopGrace);
+    nativeStopGrace = null;
   }
 }
 
-let nativePartial = "";
+function scheduleNativeEnd(reason: ListenEndReason): void {
+  if (nativeEnded) return;
+  if (nativeStopGrace != null) clearTimeout(nativeStopGrace);
+  nativeStopGrace = window.setTimeout(() => {
+    nativeStopGrace = null;
+    if (nativeEnded) return;
+    nativeEnded = true;
+    voiceDebug("ended", reason);
+    nativeOnEnded?.(reason);
+  }, VOICE_FINAL_GRACE_MS);
+}
+
+function mapNativeError(code: number): ListenEndReason | "retry" {
+  if (code === 6 || code === 7) return "no-speech";
+  if (code === 9) return "denied";
+  if (code === 8) return "retry";
+  return "error";
+}
+
+async function nativeLocale(language: string): Promise<string> {
+  if (cachedNativeLocales) return chooseSpeechLocale(language, cachedNativeLocales);
+  try {
+    const result = await withTimeout(
+      SpeechRecognition.getSupportedLanguages(),
+      1500,
+      { languages: [] as string[] },
+    );
+    const languages = (result.languages ?? []).map((item) => String(item));
+    cachedNativeLocales = languages;
+    return chooseSpeechLocale(language, languages);
+  } catch {
+    cachedNativeLocales = [];
+    return chooseSpeechLocale(language);
+  }
+}
 
 export async function beginListening(
   language: string,
@@ -288,7 +373,6 @@ export async function beginListening(
 ): Promise<"ok" | "denied" | "unavailable"> {
   if (Capacitor.isNativePlatform()) {
     try {
-      const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
       const available = await SpeechRecognition.available();
       if (!available.available) return "unavailable";
       const current = await SpeechRecognition.checkPermissions();
@@ -298,22 +382,55 @@ export async function beginListening(
         if (next.speechRecognition !== "granted") return "denied";
       }
       nativePartial = "";
+      nativeEnded = false;
+      nativeRetryUsed = false;
+      lastNativeError = null;
+      nativeOnEnded = onEnded ?? null;
+      if (nativeStopGrace != null) {
+        clearTimeout(nativeStopGrace);
+        nativeStopGrace = null;
+      }
+      const locale = await nativeLocale(language);
+      nativeStartOptions = { language: locale, maxResults: 1, partialResults: true, popup: false };
       await SpeechRecognition.removeAllListeners();
       await SpeechRecognition.addListener("partialResults", (data) => {
         const text = (data.matches ?? []).join(" ").trim();
+        voiceDebug("partial", text);
         if (!text) return;
         nativePartial = text;
         onPartial(text);
       });
       await SpeechRecognition.addListener("listeningState", (data: { status?: string }) => {
-        if (data?.status === "stopped") onEnded?.("end");
+        voiceDebug("listeningState", data?.status);
+        if (data?.status === "stopped") scheduleNativeEnd("end");
       });
-      await SpeechRecognition.start({
-        language: await nativeLocale(language),
-        maxResults: 1,
-        partialResults: true,
-        popup: false,
+      const events = SpeechRecognition as typeof SpeechRecognition & {
+        addListener(
+          eventName: "error",
+          listenerFunc: (data: { code?: number; message?: string }) => void,
+        ): Promise<unknown>;
+      };
+      await events.addListener("error", (data) => {
+        const code = Number(data?.code);
+        lastNativeError = { code, message: String(data?.message ?? "") };
+        voiceDebug("error", lastNativeError);
+        const mapped = mapNativeError(code);
+        if (mapped === "retry" && !nativeRetryUsed) {
+          nativeRetryUsed = true;
+          window.setTimeout(() => {
+            const options = nativeStartOptions;
+            if (!options || nativeEnded) {
+              scheduleNativeEnd("error");
+              return;
+            }
+            void SpeechRecognition.start(options).catch(() => scheduleNativeEnd("error"));
+          }, 300);
+          return;
+        }
+        scheduleNativeEnd(mapped === "retry" ? "error" : mapped);
       });
+      voiceDebug("start", locale);
+      await SpeechRecognition.start(nativeStartOptions);
       return "ok";
     } catch {
       return "unavailable";
@@ -331,10 +448,18 @@ export async function beginListening(
 
 export async function endListening(): Promise<string> {
   if (Capacitor.isNativePlatform()) {
+    voiceDebug("stop");
+    nativeEnded = true;
+    if (nativeStopGrace != null) {
+      clearTimeout(nativeStopGrace);
+      nativeStopGrace = null;
+    }
     try {
-      const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
-      await SpeechRecognition.stop();
-      await SpeechRecognition.removeAllListeners();
+      await withTimeout(SpeechRecognition.stop(), 600, undefined);
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, VOICE_FINAL_GRACE_MS);
+      });
+      await withTimeout(SpeechRecognition.removeAllListeners(), 600, undefined);
     } catch {
       // The transcript captured so far is still usable.
     }
@@ -388,7 +513,6 @@ export async function stopCompanionSpeech(): Promise<void> {
 export async function detectVoiceInput(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return webVoiceInputSupported();
   try {
-    const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
     const result = await SpeechRecognition.available();
     return result.available;
   } catch {

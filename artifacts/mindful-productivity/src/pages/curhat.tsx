@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { Mic, MicOff, Settings, Volume2, VolumeX, X } from "lucide-react";
+import { Loader2, Mic, Settings, Square, Volume2, VolumeX, X } from "lucide-react";
 import { BottomNav } from "@/components/BottomNav";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/hooks/useAuth";
@@ -35,12 +35,37 @@ function newId(): string {
   return crypto.randomUUID?.() ?? `local-${Date.now()}-${Math.random()}`;
 }
 
+type VoiceMode = "dictation" | "conversation";
+type LoopNotice = "ended" | "idle" | "crisis" | "noVoice";
+const VOICE_MODE_KEY = "kindease_curhat_voice_mode";
+const VOICE_CHAT_TURN_CAP = 20;
+const VOICE_CHAT_MISS_LIMIT = 2;
+const VOICE_CHAT_RELISTEN_MS = 600;
+
+function loadVoiceMode(): VoiceMode {
+  try {
+    return localStorage.getItem(VOICE_MODE_KEY) === "conversation" ? "conversation" : "dictation";
+  } catch {
+    return "dictation";
+  }
+}
+
+type SendOutcome =
+  | { ok: false; error: string }
+  | { ok: true; crisis: boolean; reply: string; remaining: number | null; assistantId: string };
+
 export default function CurhatPage() {
   const { t, language } = useLanguage();
   const { user, session } = useAuth();
   const [, setLocation] = useLocation();
   const stress = useStressCheck();
-  const voice = useCompanionVoice({ language, userId: user?.id ?? "", disabled: !user });
+  const endLoopRef = useRef<(notice: LoopNotice | null) => void>(() => undefined);
+  const voice = useCompanionVoice({
+    language,
+    userId: user?.id ?? "",
+    disabled: !user,
+    onAppBackground: () => endLoopRef.current("ended"),
+  });
 
   const [onboarded, setOnboarded] = useState(() => loadCurhatOnboarded());
   const [consent, setConsent] = useState(() => loadCurhatConsent());
@@ -52,12 +77,34 @@ export default function CurhatPage() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [moodBefore, setMoodBefore] = useState<number | null>(null);
   const [moodAfter, setMoodAfter] = useState<number | null>(null);
-  const [ttsOn, setTtsOn] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>(loadVoiceMode);
+  const [loopPhase, setLoopPhase] = useState<"idle" | "starting" | "listening" | "sending" | "speaking">("idle");
+  const [loopNotice, setLoopNotice] = useState<LoopNotice | null>(null);
   const [memoryText, setMemoryText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [crisis, setCrisis] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const sendingRef = useRef(false);
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
+  const consentRef = useRef(consent);
+  consentRef.current = consent;
+  const crisisRef = useRef(crisis);
+  crisisRef.current = crisis;
+  const tokenRef = useRef(session?.access_token);
+  tokenRef.current = session?.access_token;
+  const moodBeforeRef = useRef(moodBefore);
+  moodBeforeRef.current = moodBefore;
+  const loopGen = useRef(0);
+  const loopActive = useRef(false);
+  const missesRef = useRef(0);
+  const turnsRef = useRef(0);
+  const onSendRef = useRef<(text: string, options?: { speakReply?: boolean }) => Promise<SendOutcome | null>>(
+    async () => null,
+  );
 
   const snapshotPromise = useMemo(() => async () => {
     const zone = deviceTimeZone();
@@ -77,6 +124,8 @@ export default function CurhatPage() {
       memory,
     });
   }, [consent, language, stress.today, user?.id]);
+  const snapshotRef = useRef(snapshotPromise);
+  snapshotRef.current = snapshotPromise;
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -90,42 +139,46 @@ export default function CurhatPage() {
   }, [t]);
 
   async function ensureSession(): Promise<string | null> {
-    if (!consent) return sessionId;
-    if (sessionId) return sessionId;
-    const id = await createCurhatSession(moodBefore);
+    if (!consentRef.current) return sessionIdRef.current;
+    if (sessionIdRef.current) return sessionIdRef.current;
+    const id = await createCurhatSession(moodBeforeRef.current);
+    sessionIdRef.current = id;
     setSessionId(id);
     return id;
   }
 
-  async function onSend(text: string) {
+  async function onSend(text: string, options?: { speakReply?: boolean }): Promise<SendOutcome | null> {
     const trimmed = text.trim();
-    if (!trimmed || sending || !session?.access_token) return;
+    const token = tokenRef.current;
+    if (!trimmed || sendingRef.current || !token) return null;
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     const userMsg: CurhatChatMessage = { id: newId(), role: "user", content: trimmed };
+    const history = historyCap(
+      messagesRef.current.map((item) => ({ role: item.role, content: item.content })),
+      12,
+    );
     setMessages((prev) => [...prev, userMsg]);
+    inputRef.current = "";
     setInput("");
     try {
       const sid = await ensureSession();
-      const snap = await snapshotPromise();
-      const history = historyCap(
-        messages.map((item) => ({ role: item.role, content: item.content })),
-        12,
-      );
+      const snap = await snapshotRef.current();
       const result = await sendCurhatMessage({
         sessionId: sid,
         message: trimmed,
         language,
-        persist: consent,
+        persist: consentRef.current,
         snapshot: snap,
         history,
-        accessToken: session.access_token,
+        accessToken: token,
       });
       if (result.error) {
         setError(result.error);
-        setSending(false);
-        return;
+        return { ok: false, error: result.error };
       }
+      const crisisOpen = Boolean(result.crisis || crisisRef.current);
       if (result.crisis) setCrisis(true);
       const assistant: CurhatChatMessage = {
         id: newId(),
@@ -135,13 +188,136 @@ export default function CurhatPage() {
         crisis: result.crisis,
       };
       setMessages((prev) => [...prev, assistant]);
-      if (ttsOn && result.reply) void voice.speak(result.reply, assistant.id, false);
+      if (options?.speakReply !== false && result.reply) {
+        void voice.speak(result.reply, assistant.id, crisisOpen);
+      }
+      return {
+        ok: true,
+        crisis: crisisOpen,
+        reply: result.reply,
+        remaining: result.remaining,
+        assistantId: assistant.id,
+      };
     } catch {
       setError(t("curhat.error"));
+      return { ok: false, error: t("curhat.error") };
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
+  onSendRef.current = onSend;
+
+  const voiceDraft = {
+    read: () => inputRef.current,
+    write: (next: string) => {
+      inputRef.current = next;
+      setInput(next);
+    },
+  };
+
+  function endLoop(notice: LoopNotice | null) {
+    loopActive.current = false;
+    loopGen.current += 1;
+    setLoopPhase("idle");
+    void voice.stopSpeaking();
+    void voice.cancel();
+    if (notice) setLoopNotice(notice);
+  }
+  endLoopRef.current = endLoop;
+
+  async function runListen(gen: number) {
+    if (!loopActive.current || loopGen.current !== gen) return;
+    setLoopPhase("listening");
+    const status = await voice.toggleRecording(voiceDraft, (text) => {
+      void onHeard(text, gen);
+    });
+    if (!loopActive.current || loopGen.current !== gen) return;
+    if (status === "denied" || status === "unavailable") {
+      loopActive.current = false;
+      loopGen.current += 1;
+      setLoopPhase("idle");
+    }
+  }
+
+  async function onHeard(text: string, gen: number) {
+    if (!loopActive.current || loopGen.current !== gen) return;
+    const trimmed = text.trim();
+    if (!trimmed) {
+      missesRef.current += 1;
+      if (missesRef.current >= VOICE_CHAT_MISS_LIMIT) {
+        endLoop("idle");
+        return;
+      }
+      await runListen(gen);
+      return;
+    }
+    missesRef.current = 0;
+    if (turnsRef.current >= VOICE_CHAT_TURN_CAP) {
+      endLoop("ended");
+      return;
+    }
+    turnsRef.current += 1;
+    setLoopPhase("sending");
+    const outcome = await onSendRef.current(trimmed, { speakReply: false });
+    if (!loopActive.current || loopGen.current !== gen) return;
+    if (!outcome || !outcome.ok) {
+      endLoop(null);
+      return;
+    }
+    if (outcome.crisis) {
+      endLoop("crisis");
+      return;
+    }
+    setLoopPhase("speaking");
+    const spoke = await voice.speak(outcome.reply, outcome.assistantId, false, { force: true });
+    if (!loopActive.current || loopGen.current !== gen) return;
+    if (!spoke) {
+      endLoop("noVoice");
+      return;
+    }
+    if (outcome.remaining === 0 || turnsRef.current >= VOICE_CHAT_TURN_CAP) {
+      endLoop("ended");
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, VOICE_CHAT_RELISTEN_MS);
+    });
+    if (!loopActive.current || loopGen.current !== gen) return;
+    await runListen(gen);
+  }
+
+  function startLoop() {
+    setLoopNotice(null);
+    missesRef.current = 0;
+    turnsRef.current = 0;
+    loopGen.current += 1;
+    loopActive.current = true;
+    setLoopPhase("starting");
+    void runListen(loopGen.current);
+  }
+
+  function chooseVoiceMode(mode: VoiceMode) {
+    try {
+      localStorage.setItem(VOICE_MODE_KEY, mode);
+    } catch {
+      // The choice still applies for this visit.
+    }
+    setVoiceMode(mode);
+    if (loopActive.current) endLoop("ended");
+  }
+
+  useEffect(() => () => {
+    loopActive.current = false;
+    loopGen.current += 1;
+  }, []);
+
+  const languageRef = useRef(language);
+  useEffect(() => {
+    if (languageRef.current === language) return;
+    languageRef.current = language;
+    endLoopRef.current("ended");
+  }, [language]);
 
   async function finishOnboarding() {
     saveCurhatConsent(consent);
@@ -213,14 +389,27 @@ export default function CurhatPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background pb-24 text-start" data-testid="curhat-page">
-      <header className="sticky top-0 z-10 border-b border-[#2D3A2E] bg-[#141814]/95 backdrop-blur-md">
+      <header className="app-header border-b border-[#2D3A2E] bg-[#141814]/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-4xl items-center gap-2 px-3">
-          <button type="button" aria-label={t("dailyPlan.back")} onClick={() => setLocation("/dashboard")} className="flex h-10 w-10 items-center justify-center text-[#A3B197]">
+          <button type="button" aria-label={t("dailyPlan.back")} onClick={() => setLocation("/dashboard")} className="tap-44 flex h-10 w-10 items-center justify-center text-[#A3B197]">
             <X className="h-5 w-5" />
           </button>
           <h1 className="flex-1 font-heading text-lg text-[#E8EDE3]">{t("curhat.title")}</h1>
-          <button type="button" aria-label={ttsOn ? t("curhat.tts.off") : t("curhat.tts.on")} onClick={() => setTtsOn((value) => !value)} className="flex h-10 w-10 items-center justify-center text-[#C8D5B9]">
-            {ttsOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+          <button
+            type="button"
+            data-testid="curhat-speaker"
+            aria-label={voice.speakingId ? t("curhat.voice.stopSpeaking") : voice.readAloud ? t("curhat.tts.off") : t("curhat.tts.on")}
+            onClick={() => {
+              if (voice.speakingId) {
+                if (loopActive.current) endLoop("ended");
+                else voice.stopSpeaking();
+                return;
+              }
+              voice.setReadAloud(!voice.readAloud);
+            }}
+            className="flex h-10 w-10 items-center justify-center text-[#C8D5B9]"
+          >
+            {voice.readAloud || voice.speakingId ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
           </button>
           <button type="button" aria-label={t("curhat.settings")} onClick={() => {
             setSettingsOpen(true);
@@ -289,18 +478,36 @@ export default function CurhatPage() {
           {!voice.supported && (
             <p className="text-xs text-[#7A8A72]" data-testid="curhat-voice-unsupported">{t("curhat.voice.unsupported")}</p>
           )}
+          {voice.unavailable && (
+            <p className="text-xs text-[#D4806A]" data-testid="curhat-voice-unavailable">{t("curhat.voice.unavailable")}</p>
+          )}
           {voice.permissionDenied && (
             <p className="text-xs text-[#D4806A]" data-testid="curhat-voice-permission">{t("curhat.voice.permission")}</p>
           )}
           {voice.failed && (
             <p className="text-xs text-[#D4806A]" data-testid="curhat-voice-failed">{t("curhat.voice.failed")}</p>
           )}
-          {voice.recording && (
+          {(voice.starting || loopPhase === "starting") && (
+            <p className="text-xs text-[#C8D5B9]" data-testid="curhat-voice-starting">{t("curhat.voice.starting")}</p>
+          )}
+          {voiceMode === "conversation" && loopPhase === "sending" && (
+            <p className="text-xs text-[#C8D5B9]" data-testid="curhat-voice-thinking">{t("curhat.voice.conv.thinking")}</p>
+          )}
+          {voiceMode === "conversation" && loopPhase === "speaking" && (
+            <p className="text-xs text-[#C8D5B9]" data-testid="curhat-voice-speaking">{t("curhat.voice.conv.speaking")}</p>
+          )}
+          {voiceMode === "conversation" && voice.recording && (
+            <p className="text-xs text-[#C8D5B9]" data-testid="curhat-voice-conv-listening">{t("curhat.voice.conv.listening")}</p>
+          )}
+          {voiceMode === "dictation" && voice.recording && (
             <p className="text-xs text-[#C8D5B9]" data-testid="curhat-voice-listening">
               {t("curhat.voice.listening")}
               <span className="ms-2 ltr-nums tabular-nums" dir="ltr">{formatVoiceElapsed(voice.elapsed)}</span>
               <span className="ms-2">{t("curhat.voice.tapToStop")}</span>
             </p>
+          )}
+          {loopNotice && (
+            <p className="text-xs text-[#C8D5B9]" data-testid="curhat-voice-notice">{t(`curhat.voice.conv.${loopNotice}`)}</p>
           )}
           <div className="flex items-center gap-2">
             <textarea
@@ -318,20 +525,28 @@ export default function CurhatPage() {
             <button
               type="button"
               data-testid="curhat-mic"
-              aria-pressed={voice.recording}
-              aria-label={voice.recording ? t("curhat.voice.tapToStop") : t("curhat.mic")}
-              className={`flex h-11 w-11 items-center justify-center rounded-full border border-[#2D3A2E] text-[#E8EDE3] ${voice.recording ? "bg-[#D4806A] animate-pulse" : "text-[#C8D5B9]"}`}
+              aria-pressed={voice.recording || voice.starting || loopPhase !== "idle"}
+              aria-label={
+                voiceMode === "conversation" && loopPhase === "idle" && !voice.recording
+                  ? t("curhat.voice.conv.start")
+                  : voice.recording || voice.starting || loopPhase !== "idle"
+                    ? t("curhat.voice.tapToStop")
+                    : t("curhat.mic")
+              }
+              className={`flex h-11 w-11 items-center justify-center rounded-full border border-[#2D3A2E] text-[#E8EDE3] ${voice.recording || voice.starting ? "bg-[#D4806A] animate-pulse" : "text-[#C8D5B9]"}`}
               onClick={() => {
-                void voice.toggleRecording({
-                  read: () => inputRef.current,
-                  write: (next) => {
-                    inputRef.current = next;
-                    setInput(next);
-                  },
-                });
+                if (voiceMode === "conversation") {
+                  if (loopActive.current || voice.recording || voice.starting || voice.speakingId || sending) {
+                    endLoop("ended");
+                    return;
+                  }
+                  startLoop();
+                  return;
+                }
+                void voice.toggleRecording(voiceDraft);
               }}
             >
-              {voice.recording ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+              {voice.starting ? <Loader2 className="h-5 w-5 animate-spin" /> : voice.recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-5 w-5" />}
             </button>
             )}
             <button
@@ -372,6 +587,30 @@ export default function CurhatPage() {
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4" onClick={() => setSettingsOpen(false)}>
           <div className="w-full max-w-md space-y-3 rounded-2xl border border-[#2D3A2E] bg-[#222822] p-5 text-start" onClick={(event) => event.stopPropagation()} data-testid="curhat-settings">
             <h2 className="font-heading text-lg text-[#E8EDE3]">{t("curhat.settings")}</h2>
+            {voice.supported && (
+              <div className="space-y-2">
+                <p className="text-sm text-[#A3B197]">{t("curhat.voice.mode.title")}</p>
+                <button
+                  type="button"
+                  data-testid="curhat-voice-mode-dictation"
+                  aria-pressed={voiceMode === "dictation"}
+                  onClick={() => chooseVoiceMode("dictation")}
+                  className={`block w-full rounded-xl border px-3 py-2 text-start text-sm ${voiceMode === "dictation" ? "border-[#8FA680] bg-[#1E241E] text-[#E8EDE3]" : "border-[#2D3A2E] text-[#C8D5B9]"}`}
+                >
+                  {t("curhat.voice.mode.dictation")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="curhat-voice-mode-conversation"
+                  aria-pressed={voiceMode === "conversation"}
+                  onClick={() => chooseVoiceMode("conversation")}
+                  className={`block w-full rounded-xl border px-3 py-2 text-start text-sm ${voiceMode === "conversation" ? "border-[#8FA680] bg-[#1E241E] text-[#E8EDE3]" : "border-[#2D3A2E] text-[#C8D5B9]"}`}
+                >
+                  {t("curhat.voice.mode.conversation")}
+                </button>
+                <p className="text-xs text-[#7A8A72]">{t("curhat.voice.mode.hint")}</p>
+              </div>
+            )}
             <p className="text-sm text-[#A3B197]">{t("curhat.memory.title")}</p>
             <p className="rounded-xl bg-[#1E241E] p-3 text-sm text-[#C8D5B9] whitespace-pre-wrap">{memoryText || t("curhat.memory.empty")}</p>
             <button type="button" className="h-11 w-full rounded-xl border border-[#2D3A2E] text-sm text-[#C8D5B9]" onClick={() => void clearCurhatMemory().then(() => setMemoryText(""))}>

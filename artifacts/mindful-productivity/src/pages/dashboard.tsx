@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Brain, Flame, CheckCircle2, CalendarDays, HeartPulse,
-  Wind, NotebookPen, GraduationCap, TrendingDown, TrendingUp, Minus,
+  Wind, TrendingDown, TrendingUp, Minus,
   Clock, ArrowRight, ChevronRight, X, Moon, PersonStanding,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -382,7 +382,6 @@ export default function DashboardPage() {
     return allTasks.filter(tk => new Date(tk.created_at) >= cutoff).length;
   }, [allTasks]);
   const isEvening = new Date().getHours() >= 18;
-  const isAfter7PM = new Date().getHours() >= 19;
   const bedtimeHour = (() => { try { return parseFloat(localStorage.getItem("mindful_bedtime") ?? "0"); } catch { return 0; } })();
   const currentHour = new Date().getHours() + new Date().getMinutes() / 60;
   const showWindDown = bedtimeHour > 0 && currentHour >= bedtimeHour && currentHour < bedtimeHour + 2 && !windDownDismissed;
@@ -486,7 +485,7 @@ export default function DashboardPage() {
           <motion.div
             className="absolute"
             style={{
-              top: 16, right: 24, width: 48, height: 48, borderRadius: "50%", zIndex: 1,
+              top: "calc(16px + var(--app-safe-area-top))", right: 24, width: 48, height: 48, borderRadius: "50%", zIndex: 1,
               background: "radial-gradient(circle, rgba(212,185,106,0.5) 0%, transparent 70%)",
             }}
             animate={{ scale: [1, 1.08, 1] }}
@@ -498,7 +497,7 @@ export default function DashboardPage() {
           <div
             className="absolute"
             style={{
-              top: 12, right: 20, width: 40, height: 40, zIndex: 1,
+              top: "calc(12px + var(--app-safe-area-top))", right: 20, width: 40, height: 40, zIndex: 1,
               background: "radial-gradient(circle, rgba(176,138,212,0.4) 0%, transparent 70%)",
               borderRadius: "50%",
             }}
@@ -954,18 +953,25 @@ export default function DashboardPage() {
 
         {/* ── Quick actions ──────────────────────────────────────────── */}
         <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#7A8A72]">
-            {t("dashboard.quickActions.title")}
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#7A8A72]">
+              {t("dashboard.quickActions.title")}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setLocation("/practice")}
+              data-testid="quick-see-all-practices"
+              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-[#8FA680] hover:text-[#C8D5B9]"
+            >
+              {t("dashboard.quickActions.seeAllPractices")}
+              <ChevronRight className="rtl:rotate-180 w-3.5 h-3.5" />
+            </button>
+          </div>
           {([
-            { icon: HeartPulse,    iconColor: "#D4806A", iconBg: "#2D2018", title: t("curhat.title"), sub: t("curhat.entry.home"), action: () => setLocation("/talk"), testId: "quick-curhat" },
             { icon: Clock,         iconColor: "#D4B96A", iconBg: "#2D2410", title: t("dashboard.quickActions.focus"),    sub: t("dashboard.quickActions.focusSub"),    action: () => setLocation("/focus"),          testId: "quick-focus"    },
-            ...(isAfter7PM ? [{ icon: Moon, iconColor: "#B08AD4", iconBg: "#2D2040", title: t("dashboard.quickActions.sleep"), sub: t("dashboard.quickActions.sleepSub"), action: () => setLocation("/sleep"), testId: "quick-sleep" }] : []),
             { icon: Wind,          iconColor: "#5BB8B8", iconBg: "#0F2D2D", title: t("dashboard.quickActions.breathe"),  sub: t("dashboard.quickActions.breatheSub"),  action: () => setBreathingOpen(true),         testId: "quick-breathe"  },
-            { icon: NotebookPen,   iconColor: "#B08AD4", iconBg: "#221A2D", title: t("dashboard.quickActions.journal"),  sub: t("dashboard.quickActions.journalSub"),  action: () => { localStorage.setItem("practice_tab","journal"); localStorage.setItem("journal_open_new","1"); setLocation("/practice"); },  testId: "quick-journal"  },
-            { icon: GraduationCap, iconColor: "#D4B96A", iconBg: "#2D2410", title: t("dashboard.quickActions.lessons"),  sub: t("dashboard.quickActions.lessonsSub"),  action: () => { localStorage.setItem("practice_tab","lessons"); setLocation("/practice"); },  testId: "quick-learn"    },
             { icon: PersonStanding, iconColor: "#8FA680", iconBg: "#1E2D1E", title: t("movement.quick.title"), sub: t("movement.quick.sub"), action: () => setMovementSessionOpen(true), testId: "quick-move" },
-          ] as { icon: typeof Clock; iconColor: string; iconBg: string; title: string; sub: string; action: () => void; testId: string }[]).map((q, i) => (
+          ]).map((q, i) => (
             <motion.button
               key={q.testId}
               onClick={q.action}

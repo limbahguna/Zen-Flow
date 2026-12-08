@@ -80,12 +80,12 @@ export default function ProgramDetailPage() {
       animate={{ opacity: 1 }}
       transition={{ duration: 0.2 }}
     >
-      <header className="sticky top-0 z-10 border-b border-[#2D3A2E] bg-[#141814]/90 backdrop-blur-md">
+      <header className="app-header border-b border-[#2D3A2E] bg-[#141814]/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-4xl items-center gap-3 px-4">
           <button
             type="button"
             onClick={() => setLocation("/programs")}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A3B197] hover:bg-[#222822]"
+            className="tap-44 flex h-9 w-9 items-center justify-center rounded-lg text-[#A3B197] hover:bg-[#222822]"
             aria-label={t("common.back")}
             data-testid="program-detail-back"
           >

@@ -104,11 +104,11 @@ export default function DeleteAccountPage() {
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E] sticky top-0 z-10">
+      <header className="app-header bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E]">
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center gap-3">
           <button
             onClick={() => window.history.back()}
-            className="p-2 -ms-2 rounded-lg hover:bg-[#1E241E] transition-colors"
+            className="tap-44 p-2 -ms-2 rounded-lg hover:bg-[#1E241E] transition-colors"
             aria-label={t("delete.nav.back")}
             data-testid="delete-back-btn"
           >

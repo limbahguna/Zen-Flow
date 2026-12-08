@@ -74,11 +74,11 @@ export function LessonReader({
       aria-label={lesson.title}
       data-lesson-id={lesson.id}
     >
-      <header className="sticky top-0 bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E]">
+      <header className="app-header bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E]">
         <div className="max-w-2xl mx-auto px-4 h-16 flex items-center">
           <button
             onClick={onClose}
-            className="flex items-center gap-1.5 text-[#7A8A72] hover:text-[#A3B197] transition-colors"
+            className="tap-44 flex items-center gap-1.5 text-[#7A8A72] hover:text-[#A3B197] transition-colors"
             aria-label={t("common.back")}
             data-testid="button-lesson-back"
           >

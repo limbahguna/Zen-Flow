@@ -175,18 +175,18 @@ export default function FocusPage() {
       <div className="absolute inset-0" style={{ background: done ? "rgba(10,15,10,0.70)" : "rgba(10,15,10,0.55)" }} />
 
       <button onClick={handleEnd} type="button" aria-label={t("focus.close.ariaLabel")}
-        style={{ position: "absolute", top: 20, left: 20, zIndex: 60, width: 44, height: 44,
+        style={{ position: "absolute", top: "calc(20px + var(--app-safe-area-top))", left: 20, zIndex: 60, width: 44, height: 44,
           borderRadius: "50%", background: "rgba(0,0,0,0.35)", border: "none",
           color: "#C8D5B9", cursor: "pointer", display: "flex", alignItems: "center",
           justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
         <X size={18} />
       </button>
 
-      <div className="absolute end-3 top-4 z-[70] max-w-[min(100%-1.5rem,18rem)]">
+      <div className="absolute end-3 top-[calc(1rem+var(--app-safe-area-top))] z-[70] max-w-[min(100%-1.5rem,18rem)]">
         <SoundControl sound={sound} invitePlacement="none" />
       </div>
 
-      <div className="relative z-10 pt-20 text-center">
+      <div className="relative z-10 pt-[calc(5rem+var(--app-safe-area-top))] text-center">
         <p style={{ fontSize: 13, color: "#C8D5B9", letterSpacing: 3,
           textTransform: "uppercase", fontFamily: "'Playfair Display', serif",
           textShadow: "0 1px 8px rgba(0,0,0,0.6)" }}>

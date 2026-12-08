@@ -15,11 +15,11 @@
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#2F4236" />
     <script>
-      if (
-        window.location.protocol === "https:" &&
-        window.location.hostname === "localhost"
-      ) {
-        document.documentElement.classList.add("capacitor-native");
+      var p = window.location.protocol, h = window.location.hostname;
+      if (h === "localhost" && p === "https:") {
+        document.documentElement.classList.add("capacitor-native", "capacitor-android");
+      } else if (h === "localhost" && p === "capacitor:") {
+        document.documentElement.classList.add("capacitor-native", "capacitor-ios");
       }
     </script>
 

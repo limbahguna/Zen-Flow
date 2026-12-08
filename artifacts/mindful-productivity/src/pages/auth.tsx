@@ -186,7 +186,7 @@ export default function AuthPage() {
 
   return (
     <div
-      className="min-h-screen w-full flex items-center justify-center p-4 bg-background"
+      className="min-h-screen w-full flex items-center justify-center safe-top p-4 bg-background"
       dir={rtl ? "rtl" : "ltr"}
       lang={language}
       data-testid="auth-page"

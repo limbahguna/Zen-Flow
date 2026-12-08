@@ -36,14 +36,14 @@ export default function SleepPage() {
       transition={{ duration: 0.3 }}
       data-testid="sleep-hub-page"
     >
-      <header className="sticky top-0 z-10 bg-[#070A10]/90 backdrop-blur-md border-b border-[#1C263A]">
+      <header className="app-header bg-[#070A10]/90 backdrop-blur-md border-b border-[#1C263A]">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center gap-3">
           <button
             onClick={() => {
               const fromDailyPlan = new URLSearchParams(window.location.search).get("from") === "daily-plan";
               setLocation(fromDailyPlan ? "/daily-plan" : "/dashboard");
             }}
-            className="w-10 h-10 -ms-2 rounded-full flex items-center justify-center text-[#8FA6C8] hover:bg-[#121722] transition-colors"
+            className="tap-44 w-10 h-10 -ms-2 rounded-full flex items-center justify-center text-[#8FA6C8] hover:bg-[#121722] transition-colors"
             aria-label={t("sleep.backToDashboard")}
             data-testid="sleep-back"
           >

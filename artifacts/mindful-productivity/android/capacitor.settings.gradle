@@ -2,6 +2,9 @@
 include ':capacitor-android'
 project(':capacitor-android').projectDir = new File('../../../node_modules/.pnpm/@capacitor+android@7.6.8_@capacitor+core@7.6.8/node_modules/@capacitor/android/capacitor')
 
+include ':capacitor-community-apple-sign-in'
+project(':capacitor-community-apple-sign-in').projectDir = new File('../../../node_modules/.pnpm/@capacitor-community+apple-_acbfe9f372973beb9fedf25fdf9c7827/node_modules/@capacitor-community/apple-sign-in/android')
+
 include ':capacitor-community-speech-recognition'
 project(':capacitor-community-speech-recognition').projectDir = new File('../../../node_modules/.pnpm/@capacitor-community+speech_1d574d23cdf85c3a304badc146f1d94d/node_modules/@capacitor-community/speech-recognition/android')
 

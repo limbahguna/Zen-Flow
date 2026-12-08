@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import {
+  VOICE_NO_SPEECH_MS,
   VOICE_SILENCE_MS,
   beginListening,
   composeVoiceDraft,
@@ -21,19 +22,26 @@ export type VoiceDraft = {
   write: (value: string) => void;
 };
 
+export type ListenStartResult = "ok" | "denied" | "unavailable" | "stopped";
+
 export function useCompanionVoice(options: {
   language: string;
   userId: string;
   disabled: boolean;
+  onAppBackground?: () => void;
 }) {
   const { language, userId, disabled } = options;
   const [supported, setSupported] = useState(webVoiceInputSupported);
   const [recording, setRecording] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [readAloud, setReadAloudState] = useState(() => readAloudEnabled(userId));
+  const onBackgroundRef = useRef(options.onAppBackground);
+  onBackgroundRef.current = options.onAppBackground;
 
   const stopSpeaking = useCallback(() => {
     setSpeakingId(null);
@@ -55,9 +63,13 @@ export function useCompanionVoice(options: {
   }, []);
 
   const sessionRef = useRef<{ prefix: string; latest: string } | null>(null);
+  const recordingRef = useRef(false);
   const draftRef = useRef<VoiceDraft | null>(null);
+  const onFinalRef = useRef<((text: string) => void) | undefined>(undefined);
   const settlingRef = useRef(false);
   const silenceRef = useRef<number | null>(null);
+  const heardSpeechRef = useRef(false);
+  const cancelRef = useRef<() => Promise<void>>(async () => undefined);
 
   const clearSilence = useCallback(() => {
     if (silenceRef.current === null) return;
@@ -71,32 +83,44 @@ export function useCompanionVoice(options: {
     clearSilence();
     const session = sessionRef.current;
     const draft = draftRef.current;
-    const heard = session.latest.trim();
-    let text = heard;
+    const onFinal = onFinalRef.current;
+    let text = session.latest.trim();
+    let notify: (() => void) | null = null;
     try {
       const ended = (await endListening()).trim();
       if (ended) text = ended;
+      if (reason === "denied") {
+        setPermissionDenied(true);
+      } else if ((reason === "no-speech" || reason === "error") && !text) {
+        if (onFinal) notify = () => onFinal("");
+        else setFailed(true);
+      } else if (text && draft) {
+        draft.write(composeVoiceDraft(session.prefix, text));
+        if (onFinal) notify = () => onFinal(text);
+      } else if (onFinal) {
+        notify = () => onFinal("");
+      } else {
+        setFailed(true);
+      }
     } catch {
-      text = heard;
+      if (onFinal) notify = () => onFinal("");
+      else setFailed(true);
+    } finally {
+      sessionRef.current = null;
+      recordingRef.current = false;
+      setRecording(false);
+      setStarting(false);
+      settlingRef.current = false;
     }
-    sessionRef.current = null;
-    setRecording(false);
-    if (reason === "denied") {
-      setPermissionDenied(true);
-    } else if (text && draft) {
-      draft.write(composeVoiceDraft(session.prefix, text));
-    } else {
-      setFailed(true);
-    }
-    settlingRef.current = false;
+    notify?.();
   }, [clearSilence]);
 
-  const armSilence = useCallback(() => {
+  const armTimer = useCallback((ms: number, reason: ListenEndReason) => {
     clearSilence();
     silenceRef.current = window.setTimeout(() => {
       silenceRef.current = null;
-      void finalizeListen("end");
-    }, VOICE_SILENCE_MS);
+      void finalizeListen(reason);
+    }, ms);
   }, [clearSilence, finalizeListen]);
 
   const onPartial = useCallback((text: string) => {
@@ -105,12 +129,40 @@ export function useCompanionVoice(options: {
     if (!session || !draft || settlingRef.current) return;
     session.latest = text;
     draft.write(composeVoiceDraft(session.prefix, text));
-    if (text.trim()) armSilence();
-  }, [armSilence]);
+    if (text.trim()) {
+      heardSpeechRef.current = true;
+      armTimer(VOICE_SILENCE_MS, "end");
+    }
+  }, [armTimer]);
 
   const onEngineEnd = useCallback((reason: ListenEndReason) => {
-    void finalizeListen(reason);
+    if (reason === "denied") {
+      void finalizeListen("denied");
+      return;
+    }
+    if (reason === "no-speech" || reason === "error") {
+      void finalizeListen(reason);
+      return;
+    }
+    void finalizeListen("end");
   }, [finalizeListen]);
+
+  const cancel = useCallback(async () => {
+    clearSilence();
+    onFinalRef.current = undefined;
+    sessionRef.current = null;
+    recordingRef.current = false;
+    draftRef.current = null;
+    setRecording(false);
+    setStarting(false);
+    settlingRef.current = true;
+    try {
+      await endListening();
+    } finally {
+      settlingRef.current = false;
+    }
+  }, [clearSilence]);
+  cancelRef.current = cancel;
 
   useEffect(() => () => {
     clearSilence();
@@ -123,7 +175,11 @@ export function useCompanionVoice(options: {
     if (!Capacitor.isNativePlatform()) return;
     let remove: (() => void) | undefined;
     void App.addListener("appStateChange", ({ isActive }) => {
-      if (!isActive) stopSpeaking();
+      if (!isActive) {
+        stopSpeaking();
+        void cancelRef.current();
+        onBackgroundRef.current?.();
+      }
     }).then((handle) => {
       remove = () => {
         void handle.remove();
@@ -145,51 +201,70 @@ export function useCompanionVoice(options: {
     if (!enabled) stopSpeaking();
   }, [stopSpeaking, userId]);
 
-  const toggleRecording = useCallback(async (draft: VoiceDraft) => {
-    if (disabled) return;
+  const toggleRecording = useCallback(async (
+    draft: VoiceDraft,
+    onFinal?: (text: string) => void,
+  ): Promise<ListenStartResult> => {
+    if (disabled) return "stopped";
     draftRef.current = draft;
+    onFinalRef.current = onFinal;
     setFailed(false);
-    if (recording || sessionRef.current) {
+    setUnavailable(false);
+    if (recordingRef.current || sessionRef.current) {
       await finalizeListen("stop");
-      return;
+      return "stopped";
     }
     stopSpeaking();
+    heardSpeechRef.current = false;
     sessionRef.current = { prefix: draft.read(), latest: "" };
+    setStarting(true);
     const result = await beginListening(language, onPartial, onEngineEnd);
-    if (!sessionRef.current) return;
+    setStarting(false);
+    if (!sessionRef.current) return "stopped";
     if (result === "denied") {
       sessionRef.current = null;
       setPermissionDenied(true);
-      return;
+      return "denied";
     }
     if (result !== "ok") {
       sessionRef.current = null;
-      setFailed(true);
-      return;
+      setUnavailable(true);
+      return "unavailable";
     }
     setPermissionDenied(false);
+    recordingRef.current = true;
     setRecording(true);
-    if (!sessionRef.current.latest.trim()) armSilence();
-  }, [armSilence, disabled, finalizeListen, language, onEngineEnd, onPartial, recording, stopSpeaking]);
+    if (!sessionRef.current.latest.trim()) armTimer(VOICE_NO_SPEECH_MS, "no-speech");
+    return "ok";
+  }, [armTimer, disabled, finalizeListen, language, onEngineEnd, onPartial, stopSpeaking]);
 
-  const speak = useCallback(async (text: string, messageId: string, crisisOpen: boolean) => {
-    if (!shouldSpeakReply({ readAloud, crisisOpen, text })) return;
+  const speak = useCallback(async (
+    text: string,
+    messageId: string,
+    crisisOpen: boolean,
+    options?: { force?: boolean },
+  ): Promise<boolean> => {
+    if (!shouldSpeakReply({ readAloud, crisisOpen, text, force: options?.force })) return false;
     setSpeakingId(messageId);
     const spoke = await speakCompanionText(text, language);
     setSpeakingId((current) => (current === messageId || !spoke ? null : current));
+    return spoke;
   }, [language, readAloud]);
 
   return {
     supported,
     recording,
+    starting,
     elapsed,
     permissionDenied,
     failed,
+    unavailable,
     speakingId,
     readAloud,
     setReadAloud,
     toggleRecording,
     speak,
     stopSpeaking,
+    cancel,
   };
 }

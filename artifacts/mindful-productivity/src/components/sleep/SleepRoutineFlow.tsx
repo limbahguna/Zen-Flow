@@ -192,16 +192,17 @@ export function SleepRoutineFlow({ onClose }: { onClose: () => void }) {
         onClick={onClose}
         aria-label={t("sleep.close.ariaLabel")}
         style={{
-          position: "absolute", top: 16, left: 16, zIndex: 60,
+          position: "absolute", top: "calc(16px + var(--app-safe-area-top))", left: 16, zIndex: 60,
+          width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center",
           background: "none", border: "none",
           color: "rgba(255,255,255,0.2)", fontSize: 24,
-          cursor: "pointer", padding: "6px 10px",
+          cursor: "pointer", padding: 0,
           lineHeight: 1,
         }}
       >
         ×
       </button>
-      <div className="absolute end-3 top-16 z-[70] max-w-[min(100%-1.5rem,20rem)] sm:top-4">
+      <div className="absolute end-3 top-[calc(4rem+var(--app-safe-area-top))] z-[70] max-w-[min(100%-1.5rem,20rem)] sm:top-[calc(1rem+var(--app-safe-area-top))]">
         <SoundControl sound={sound} showTimer invitePlacement="none" />
       </div>
 

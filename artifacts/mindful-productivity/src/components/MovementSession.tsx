@@ -231,11 +231,11 @@ export function MovementSession({ onClose, onComplete }: MovementSessionProps) {
   return (
     <div className="fixed inset-0 z-50 bg-[#0F120F] flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-5 pt-safe pt-5 pb-4 border-b border-[#1E2A1E]">
+      <div className="flex items-center justify-between px-5 pt-[calc(1.25rem+var(--app-safe-area-top))] pb-4 border-b border-[#1E2A1E]">
         <h2 className="text-base font-semibold text-[#E8EDE3]">
           {t("movement.session.title")}
         </h2>
-        <button onClick={handleClose} aria-label={t("movement.session.cancel")}>
+        <button onClick={handleClose} aria-label={t("movement.session.cancel")} className="tap-44 flex items-center justify-center">
           <X className="w-5 h-5 text-[#7A8A72]" />
         </button>
       </div>

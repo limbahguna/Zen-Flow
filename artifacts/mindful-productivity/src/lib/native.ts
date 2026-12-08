@@ -524,6 +524,9 @@ async function closeOAuthBrowser(): Promise<void> {
 export async function initializeNativeRuntime(): Promise<void> {
   const native = isNativeApp();
   document.documentElement.classList.toggle("capacitor-native", native);
+  const platform = Capacitor.getPlatform();
+  document.documentElement.classList.toggle("capacitor-android", native && platform === "android");
+  document.documentElement.classList.toggle("capacitor-ios", native && platform === "ios");
   if (!native) return;
 
   // Register this first, before any launch URL or React startup work, so a

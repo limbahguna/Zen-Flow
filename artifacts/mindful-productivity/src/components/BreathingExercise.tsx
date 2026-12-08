@@ -342,7 +342,7 @@ export function BreathingExercise({ onFinish }: BreathingExerciseProps) {
         )}
       </AnimatePresence>
 
-      <div className="absolute end-3 top-4 z-[70] max-w-[min(100%-1.5rem,18rem)]">
+      <div className="absolute end-3 top-[calc(1rem+var(--app-safe-area-top))] z-[70] max-w-[min(100%-1.5rem,18rem)]">
         <SoundControl sound={sound} invitePlacement="none" />
       </div>
 

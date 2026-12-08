@@ -31,15 +31,24 @@ describe("Android edge-to-edge safe area", () => {
     const runtime = readProjectFile("src/lib/native.ts");
 
     expect(config).toContain('adjustMarginsForEdgeToEdge: "force"');
-    expect(css).toContain("html.capacitor-native");
+    expect(css).toContain("html.capacitor-android");
     expect(css).toMatch(
-      /html\.capacitor-native\s*\{[\s\S]*--app-safe-area-bottom:\s*0px/,
+      /html\.capacitor-android\s*\{[\s\S]*--app-safe-area-bottom:\s*0px/,
     );
     expect(runtime).toContain(
       'document.documentElement.classList.toggle("capacitor-native", native)',
     );
+    expect(runtime).toContain(
+      'document.documentElement.classList.toggle("capacitor-android", native && platform === "android")',
+    );
+    expect(runtime).toContain(
+      'document.documentElement.classList.toggle("capacitor-ios", native && platform === "ios")',
+    );
     expect(html).toContain(
-      'document.documentElement.classList.add("capacitor-native")',
+      'document.documentElement.classList.add("capacitor-native", "capacitor-android")',
+    );
+    expect(html).toContain(
+      'document.documentElement.classList.add("capacitor-native", "capacitor-ios")',
     );
   });
 

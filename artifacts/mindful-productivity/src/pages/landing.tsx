@@ -98,7 +98,7 @@ export default function LandingPage() {
         {t("nav.skip")}
       </a>
 
-      <header className="absolute inset-x-0 top-0 z-20">
+      <header className="safe-top absolute inset-x-0 top-0 z-20">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center md:px-8">
           <a
             href="#landing-main"

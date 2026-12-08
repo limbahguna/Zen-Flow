@@ -72,11 +72,11 @@ export function JournalEntryDetail({ entry, onClose, onEdit }: JournalEntryDetai
       aria-label={t("journal.detail.ariaLabel")}
       data-testid="journal-detail"
     >
-      <header className="sticky top-0 bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E] z-10">
+      <header className="app-header bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E]">
         <div className="max-w-2xl mx-auto px-4 h-16 flex items-center">
           <button
             onClick={onClose}
-            className="flex items-center gap-1.5 text-[#7A8A72] hover:text-[#A3B197] transition-colors"
+            className="tap-44 flex items-center gap-1.5 text-[#7A8A72] hover:text-[#A3B197] transition-colors"
             aria-label={t("journal.detail.close")}
             data-testid="button-detail-close"
           >

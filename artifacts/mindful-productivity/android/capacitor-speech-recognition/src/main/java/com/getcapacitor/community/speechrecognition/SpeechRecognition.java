@@ -88,6 +88,8 @@ public class SpeechRecognition extends Plugin implements Constants {
     public void stop(final PluginCall call) {
         try {
             stopListening();
+            // KindEase patch: upstream stop() never resolved, so the JS promise hung forever on Android.
+            call.resolve();
         } catch (Exception ex) {
             call.reject(ex.getLocalizedMessage());
         }
@@ -282,8 +284,16 @@ public class SpeechRecognition extends Plugin implements Constants {
         public void onError(int error) {
             SpeechRecognition.this.stopListening();
             String errorMssg = getErrorText(error);
+            // KindEase patch: partial start() already resolved, so call.reject never reaches JS.
+            JSObject stopped = new JSObject();
+            stopped.put("status", "stopped");
+            notifyListeners(LISTENING_EVENT, stopped);
+            JSObject err = new JSObject();
+            err.put("code", error);
+            err.put("message", errorMssg);
+            notifyListeners("error", err);
 
-            if (this.call != null) {
+            if (this.call != null && !this.partialResults) {
                 call.reject(errorMssg);
             }
         }

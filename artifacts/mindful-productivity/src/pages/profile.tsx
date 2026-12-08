@@ -133,7 +133,7 @@ export default function ProfilePage() {
       className="min-h-screen bg-background pb-24"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}
     >
-      <header className="bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E] sticky top-0 z-10">
+      <header className="app-header bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E]">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center">
           <h1 className="font-heading font-bold text-lg text-[#E8EDE3]">{t("profile.title")}</h1>
         </div>

@@ -156,7 +156,7 @@ export default function SetupPage() {
   return (
     <div className="min-h-screen bg-[#1A1E1A] flex flex-col">
       {/* Progress dots – 5 steps */}
-      <div className="flex justify-center items-center gap-2 pt-14 pb-4">
+      <div className="flex justify-center items-center gap-2 pt-[calc(3.5rem+var(--app-safe-area-top))] pb-4">
         {[0, 1, 2, 3, 4].map((i) => (
           <div
             key={i}

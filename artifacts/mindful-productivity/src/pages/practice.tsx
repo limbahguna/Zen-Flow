@@ -43,8 +43,9 @@ export default function PracticePage() {
   return (
     <div className="min-h-screen bg-background pb-24">
       <div
+        className="app-header"
         style={{
-          position: "sticky", top: 0, zIndex: 40,
+          zIndex: 40,
           background: "#1A1E1A",
           borderBottom: "0.5px solid #2D3A2E",
         }}

@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
   const unavailable = callbackError || (!loading && !user);
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-background">
+    <div className="min-h-screen w-full flex items-center justify-center safe-top p-4 bg-background">
       <div className="w-full max-w-md bg-[#222822] border border-[#2D3A2E] rounded-2xl p-6 space-y-5">
         <div className="flex flex-col items-center text-center">
           <KindEaseMark size={88} variant="tile" title="KindEase" />

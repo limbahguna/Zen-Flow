@@ -33,7 +33,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#1A1E1A] px-4 py-6 sm:px-6"
+      className="fixed inset-0 z-50 flex flex-col bg-[#1A1E1A] px-4 pb-6 pt-[calc(1.5rem+var(--app-safe-area-top))] sm:px-6"
       data-testid="onboarding-flow"
       role="dialog"
       aria-labelledby="focus-goals-title"

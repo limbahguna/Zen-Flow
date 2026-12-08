@@ -363,7 +363,7 @@ export default function CoachPage() {
     <motion.div className="min-h-screen h-[100dvh] overflow-hidden bg-background flex flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
 
       {/* Header */}
-      <header className="shrink-0 bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E] sticky top-0 z-10">
+      <header className="shrink-0 app-header bg-[#141814]/90 backdrop-blur-md border-b border-[#2D3A2E]">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center gap-3">
 
           {/* Avatar with pulse */}

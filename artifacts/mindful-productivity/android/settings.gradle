@@ -22,3 +22,5 @@ project(':capacitor-community-text-to-speech').projectDir = new File('./capacito
 
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+include ':capacitor-community-apple-sign-in'
+project(':capacitor-community-apple-sign-in').projectDir = new File('../../../node_modules/.pnpm/@capacitor-community+apple-_acbfe9f372973beb9fedf25fdf9c7827/node_modules/@capacitor-community/apple-sign-in/android')

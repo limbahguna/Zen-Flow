@@ -35,11 +35,11 @@ export default function CrisisPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-[#2D3A2E] sticky top-0 z-10 bg-[#141814]/90 backdrop-blur-md">
+      <header className="app-header border-b border-[#2D3A2E] bg-[#141814]/90 backdrop-blur-md">
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center gap-3">
           <button
             onClick={() => window.history.back()}
-            className="p-2 -ml-2 rounded-lg hover:bg-[#1E241E] transition-colors"
+            className="tap-44 p-2 -ml-2 rounded-lg hover:bg-[#1E241E] transition-colors"
             data-testid="button-back-crisis"
             aria-label={t("delete.nav.back")}
           >
