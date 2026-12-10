@@ -2,12 +2,17 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import { Session, User } from "@supabase/supabase-js";
 import supabase from "../lib/supabase";
 
+export type SignUpOutcome = "signed_in" | "confirmation_required" | "already_registered";
+
 interface AuthContextType {
   session: Session | null;
   user: User | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
-  signUp: (email: string, password: string) => Promise<{ error: any }>;
+  signUp: (
+    email: string,
+    password: string,
+  ) => Promise<{ error: any; outcome?: SignUpOutcome }>;
   signOut: () => Promise<{ error: any }>;
 }
 
@@ -40,14 +45,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signUp = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         emailRedirectTo: "https://kindease.app/auth",
       },
     });
-    return { error };
+    if (error) return { error };
+    if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+      return { error: null, outcome: "already_registered" as const };
+    }
+    if (!data.session) {
+      return { error: null, outcome: "confirmation_required" as const };
+    }
+    return { error: null, outcome: "signed_in" as const };
   };
 
   const signOut = async () => {

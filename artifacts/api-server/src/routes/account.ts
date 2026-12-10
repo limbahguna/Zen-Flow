@@ -1,7 +1,5 @@
 import { Router } from "express";
 import { createClient } from "@supabase/supabase-js";
-import { db, tasksTable, moodsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
 import {
   getAuthenticatedUserId,
   requireSupabaseAuth,
@@ -16,40 +14,60 @@ router.use("/account", requireSupabaseAuth);
  * DELETE /account
  *
  * Permanently deletes all data for the authenticated user and removes their
- * Supabase Auth record.  The user ID is taken exclusively from the verified
+ * Supabase Auth record. The user ID is taken exclusively from the verified
  * JWT — never from the request body or query string.
  *
- * Architecture note — two separate databases:
- *   • @workspace/db  →  Replit PostgreSQL (Drizzle-managed)
- *   • Supabase Admin →  Supabase PostgreSQL (RLS-bypassing service-role client)
- *
  * Deletion order:
- *   Step 1 — Replit PostgreSQL (Drizzle transaction)
- *     - tasks (Drizzle schema)
- *     - moods
+ *   Step 1 — Supabase PostgreSQL (Admin client, FK-safe order)
+ *     Dependents are deleted before parents. A missing table is skipped.
+ *     coach_usage and user_entitlements cascade when auth.users is deleted.
  *
- *   Step 2 — Supabase PostgreSQL (Admin client, FK-safe order)
- *     - lesson_progress   (may reference tasks)
- *     - journal_entries   (references tasks via task_id)
- *     - fear_settings     (references tasks via task_id)
- *     - anxiety_checks    (references tasks via task_id)
- *     - daily_metrics     (standalone aggregate)
- *     - tasks             (Supabase WOOP tasks — deleted after dependents)
- *     Note: coach_usage and user_entitlements auto-cascade when auth.users is deleted.
- *
- *   Step 3 — Delete auth.users (Supabase Admin API)
+ *   Step 2 — Delete auth.users (Supabase Admin API)
  *     Triggers coach_usage and user_entitlements ON DELETE CASCADE.
  *
  * Failure contract:
- *   If Step 1 fails → abort; auth record and all Supabase data preserved.
- *   If Step 2 fails → abort; auth record preserved; Replit PG already cleared.
- *   If Step 3 fails → partial failure logged for manual cleanup; 500 returned.
+ *   If Step 1 hits a real error → abort; auth record preserved.
+ *   If Step 2 fails → partial failure logged for manual cleanup; 500 returned.
  *
  * Logging contract:
- *   Only stage, status, and safe error codes (HTTP status or error class name)
- *   are logged.  User ID, email, JWT, request body, and credential values are
- *   never logged.
+ *   Only stage, status, table name, and safe error codes (HTTP status or
+ *   error class name) are logged. User ID, email, JWT, request body, and
+ *   credential values are never logged.
  */
+export function isMissingTableError(
+  error: { code?: string | null; message?: string | null } | null | undefined,
+  status?: number,
+): boolean {
+  if (!error) return false;
+  const code = error.code ?? "";
+  if (code === "PGRST205" || code === "42P01") return true;
+  return status === 404 && /could not find the table/i.test(error.message ?? "");
+}
+
+const supabaseTables = [
+  { table: "user_daily_activity", column: "user_id" },
+  { table: "user_daily_plans", column: "user_id" },
+  { table: "user_program_enrollments", column: "user_id" },
+  { table: "user_wellness_preferences", column: "user_id" },
+  { table: "user_stress_estimates", column: "user_id" },
+  { table: "user_mood_checkins", column: "user_id" },
+  { table: "curhat_messages", column: "user_id" },
+  { table: "curhat_sessions", column: "user_id" },
+  { table: "curhat_memory", column: "user_id" },
+  { table: "lesson_progress", column: "user_id" },
+  { table: "journal_entries", column: "user_id" },
+  { table: "fear_settings", column: "user_id" },
+  { table: "anxiety_checks", column: "user_id" },
+  { table: "daily_metrics", column: "user_id" },
+  { table: "ai_content_reports", column: "user_id" },
+  { table: "sleep_routine_sessions", column: "user_id" },
+  { table: "sleep_journal_entries", column: "user_id" },
+  { table: "sleep_check_ins", column: "user_id" },
+  { table: "intentions", column: "user_id" },
+  { table: "tasks", column: "user_id" },
+  { table: "profiles", column: "id" },
+] as const;
+
 router.delete("/account", async (_req, res) => {
   const userId = getAuthenticatedUserId(res);
 
@@ -65,67 +83,37 @@ router.delete("/account", async (_req, res) => {
     return;
   }
 
-  // ── Step 1: Replit PostgreSQL — Drizzle transaction ───────────────────────
-  try {
-    await db.transaction(async (tx) => {
-      await tx.delete(tasksTable).where(eq(tasksTable.userId, userId));
-      await tx.delete(moodsTable).where(eq(moodsTable.userId, userId));
-    });
-  } catch (err) {
-    const errorCode = err instanceof Error ? err.constructor.name : "UnknownError";
-    logger.error(
-      { stage: "account-delete-replit-db", errorCode },
-      "Replit DB transaction failed; all data preserved",
-    );
-    res.status(500).json({ error: "Account deletion failed" });
-    return;
-  }
-
-  logger.info(
-    { stage: "account-delete-replit-db", status: "success" },
-    "Replit PostgreSQL data deleted",
-  );
-
-  // ── Step 2: Supabase PostgreSQL — Admin client (bypasses RLS) ────────────
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  // Tables deleted in FK-safe order (dependents before their parents).
-  // coach_usage auto-cascades when auth.users is deleted (Step 3).
-  const supabaseTables = [
-    "user_stress_estimates",
-    "user_mood_checkins",
-    "curhat_messages",
-    "curhat_sessions",
-    "curhat_memory",
-    "lesson_progress",
-    "journal_entries",
-    "fear_settings",
-    "anxiety_checks",
-    "daily_metrics",
-    "ai_content_reports",
-    "sleep_routine_sessions",
-    "sleep_journal_entries",
-    "sleep_check_ins",
-    "tasks",
-  ] as const;
-
-  for (const table of supabaseTables) {
-    const { error } = await supabaseAdmin
+  for (const { table, column } of supabaseTables) {
+    const { error, status } = await supabaseAdmin
       .from(table)
       .delete()
-      .eq("user_id", userId);
+      .eq(column, userId);
 
-    if (error) {
-      const errorCode = error.code ?? "unknown";
-      logger.error(
-        { stage: "account-delete-supabase-db", table, errorCode },
-        "Supabase table deletion failed; auth record preserved",
+    if (!error) continue;
+
+    if (isMissingTableError(error, status)) {
+      logger.warn(
+        {
+          stage: "account-delete-supabase-db",
+          table,
+          errorCode: error.code ?? status,
+          status: "skipped-missing-table",
+        },
+        "Supabase table not found; skipping",
       );
-      res.status(500).json({ error: "Account deletion failed" });
-      return;
+      continue;
     }
+
+    logger.error(
+      { stage: "account-delete-supabase-db", table, errorCode: error.code ?? status ?? "unknown" },
+      "Supabase table deletion failed; auth record preserved",
+    );
+    res.status(500).json({ error: "Account deletion failed" });
+    return;
   }
 
   logger.info(
@@ -133,12 +121,11 @@ router.delete("/account", async (_req, res) => {
     "Supabase PostgreSQL data deleted",
   );
 
-  // ── Step 3: Delete Supabase Auth user (triggers coach_usage CASCADE) ──────
   try {
     const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
 
     if (error) {
-      const errorCode = error.status ?? "unknown";
+      const errorCode = error.code ?? error.status ?? "unknown";
       logger.error(
         { stage: "account-delete-auth", errorCode },
         "Auth deletion failed after DB deletion — manual cleanup needed",

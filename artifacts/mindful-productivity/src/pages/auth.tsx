@@ -19,6 +19,7 @@ import {
   shouldOfferAppleSignIn,
 } from "@/lib/native";
 import LanguageSelector from "@/components/LanguageSelector";
+import { authErrorCopy } from "@/lib/authMessages";
 import { trackEvent } from "@/lib/analytics";
 import { isLandingLanguage, storeLandingLanguage } from "@/lib/landingCopy";
 import { isRTL } from "@/lib/translations";
@@ -39,6 +40,7 @@ export default function AuthPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [appleLoading, setAppleLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
+  const [authTab, setAuthTab] = useState("signin");
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const offerAppleSignIn = shouldOfferAppleSignIn();
 
@@ -133,7 +135,12 @@ export default function AuthPage() {
     const { error } = await signIn(email, password);
     setLoading(false);
     if (error) {
-      toast({ title: t("auth.signin.error"), description: error.message, variant: "destructive" });
+      const copy = authErrorCopy(error, "signin");
+      toast({
+        title: t(copy.titleKey),
+        description: copy.descKey ? t(copy.descKey) : error.message,
+        variant: "destructive",
+      });
     } else {
       trackEvent("auth_sign_in_success", { method: "password" });
       setLocation("/dashboard");
@@ -143,10 +150,26 @@ export default function AuthPage() {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error } = await signUp(email, password);
+    const { error, outcome } = await signUp(email, password);
     setLoading(false);
     if (error) {
-      toast({ title: t("auth.signup.error"), description: error.message, variant: "destructive" });
+      const copy = authErrorCopy(error, "signup");
+      toast({
+        title: t(copy.titleKey),
+        description: copy.descKey ? t(copy.descKey) : error.message,
+        variant: "destructive",
+      });
+    } else if (outcome === "already_registered") {
+      toast({
+        title: t("auth.signup.alreadyRegistered.title"),
+        description: t("auth.signup.alreadyRegistered.desc"),
+      });
+      setAuthTab("signin");
+    } else if (outcome === "confirmation_required") {
+      toast({
+        title: t("auth.signup.confirmEmail.title"),
+        description: t("auth.signup.confirmEmail.desc"),
+      });
     } else {
       trackEvent("auth_sign_up_success", { method: "password" });
       toast({ title: t("auth.signup.success.title"), description: t("auth.signup.success.desc") });
@@ -207,7 +230,7 @@ export default function AuthPage() {
         </div>
 
         <div className="bg-[#222822] border border-[#2D3A2E] rounded-2xl overflow-hidden">
-          <Tabs defaultValue="signin" className="w-full">
+          <Tabs value={authTab} onValueChange={setAuthTab} className="w-full">
             <div className="px-6 pt-5 pb-0">
 
               {/* Google OAuth button */}

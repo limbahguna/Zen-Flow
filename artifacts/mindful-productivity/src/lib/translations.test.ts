@@ -795,6 +795,31 @@ describe("translation key parity — EN / ID / JA / AR", () => {
   });
 });
 
+describe("account auth copy", () => {
+  const keys = [
+    "auth.signup.alreadyRegistered.title",
+    "auth.signup.alreadyRegistered.desc",
+    "auth.signup.confirmEmail.title",
+    "auth.signup.confirmEmail.desc",
+    "auth.signup.rateLimited.title",
+    "auth.signup.rateLimited.desc",
+    "auth.signin.emailNotConfirmed.title",
+    "auth.signin.emailNotConfirmed.desc",
+    "auth.signin.invalidCredentials.desc",
+  ];
+
+  it("has a non-empty string in en, id, ja, and ar", () => {
+    for (const lang of ["en", "id", "ja", "ar"] as const) {
+      for (const key of keys) {
+        const value = t(lang, key);
+        expect(value, `${lang} ${key}`).not.toBe(key);
+        expect(value.trim().length).toBeGreaterThan(0);
+      }
+      expect(t(lang, "auth.signup.success.desc")).not.toMatch(/please sign in|silakan masuk dengan akun baru|サインインしてください。$|يرجى تسجيل الدخول بحسابك الجديد/i);
+    }
+  });
+});
+
 // ── 7. HTML language direction — RTL only for Arabic ─────────────────────────
 describe("document RTL side-effect", () => {
   it("isRTL is false for EN/ID/JA (HTML stays LTR) and true for AR", () => {
