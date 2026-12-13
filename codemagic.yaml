@@ -15,11 +15,12 @@ workflows:
         BUNDLE_ID: com.kindease.app
         XCODE_WORKSPACE: artifacts/mindful-productivity/ios/App/App.xcworkspace
         XCODE_SCHEME: App
-        # Paste the numeric App Store Connect Apple ID into the kindease_env
-        # group as APP_STORE_APPLE_ID after the app record exists. Until then
-        # the build-number step falls back to BUILD_NUMBER.
+        # Public App Store Connect Apple ID (not a secret). Used to read the latest
+        # TestFlight build number so every build gets a higher number.
+        APP_STORE_APPLE_ID: "6841419649"
       node: 22
-      xcode: latest
+      # Pinned to Xcode 26: iOS 27 SDK (Xcode 27) requires UIScene lifecycle. Keep 26.x until the scene migration is verified on a device.
+      xcode: 26.5
     scripts:
       - name: Enable pnpm
         script: |

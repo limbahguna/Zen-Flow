@@ -12,6 +12,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+
     private func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
         do {
@@ -22,11 +28,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                 mode: .default,
                 options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers]
             )
-            try session.setActive(true)
+            // Do not activate the session at launch: WKWebView activates it when audio
+            // plays and the speech plugin activates it when listening starts.
         } catch {
             // Fall back to playback-only if the dual-purpose category fails.
             try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try? session.setActive(true)
         }
     }
 

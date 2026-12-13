@@ -549,11 +549,14 @@ export async function initializeNativeRuntime(): Promise<void> {
     // getLaunchUrl() is best-effort; normal warm-start handling remains active.
   }
 
-  await App.addListener("backButton", ({ canGoBack }) => {
-    if (canGoBack && window.history.length > 1) {
-      window.history.back();
-    } else {
-      void App.exitApp();
-    }
-  });
+  // The hardware back button only exists on Android; iOS has no such event.
+  if (platform === "android") {
+    await App.addListener("backButton", ({ canGoBack }) => {
+      if (canGoBack && window.history.length > 1) {
+        window.history.back();
+      } else {
+        void App.exitApp();
+      }
+    });
+  }
 }
