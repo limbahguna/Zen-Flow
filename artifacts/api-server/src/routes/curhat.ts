@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { logger } from "../lib/logger";
+import { requireAiConsent } from "../lib/aiConsent";
 import { crisisReply, isCrisisMessage } from "../lib/curhatCrisis";
 import {
   CURHAT_MEMORY_PROMPT,
@@ -65,7 +66,7 @@ function table(client: ReturnType<typeof createClient>, name: string): any {
   return client.from(name);
 }
 
-router.post("/ai/curhat", async (req, res) => {
+router.post("/ai/curhat", requireAiConsent, async (req, res) => {
   const supabaseUrl = process.env.SUPABASE_URL ?? "";
   const supabaseAnonKey = process.env.SUPABASE_ANON_KEY ?? "";
   const rawProvider = (process.env.AI_PROVIDER ?? "").trim().toLowerCase();

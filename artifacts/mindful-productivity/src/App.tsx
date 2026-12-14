@@ -19,6 +19,7 @@ import TermsPage from "@/pages/terms";
 import CrisisPage from "@/pages/crisis";
 import { CoachProvider } from "@/context/CoachContext";
 import { LanguageProvider, useLanguage } from "@/context/LanguageContext";
+import { AiConsentProvider } from "@/components/AiConsentDialog";
 import FocusPage from "@/pages/focus";
 import SetupPage from "@/pages/setup";
 import PlansPage from "@/pages/plans";
@@ -250,6 +251,7 @@ function UserScopedApplication() {
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
+        <AiConsentProvider>
         <div className="app-shell">
           <KeyboardInset />
           <LanguageProfileSync />
@@ -266,6 +268,7 @@ function UserScopedApplication() {
           </CoachProvider>
           <Toaster />
         </div>
+        </AiConsentProvider>
       </LanguageProvider>
     </QueryClientProvider>
   );

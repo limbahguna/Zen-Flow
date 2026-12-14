@@ -9,6 +9,7 @@ import aiReportsRouter from "./aiReports";
 import subscriptionRouter from "./subscription";
 import sleepRouter from "./sleep";
 import curhatRouter from "./curhat";
+import aiProviderRouter from "./aiProvider";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(aiReportsRouter);
 router.use(subscriptionRouter);
 router.use(sleepRouter);
 router.use(curhatRouter);
+router.use(aiProviderRouter);
 
 export default router;

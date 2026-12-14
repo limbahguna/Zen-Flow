@@ -21,8 +21,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     private func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            // PlayAndRecord keeps nature-sound loops working with the screen
-            // locked while still allowing mic capture for speech recognition.
+            // PlayAndRecord lets in-app nature sounds and read-aloud play through the
+            // speaker while the app is open and still allows mic capture for speech
+            // recognition. The app has no UIBackgroundModes audio entitlement (App Review
+            // 2.5.4): sound simply pauses when the app goes to the background or the
+            // screen locks.
             try session.setCategory(
                 .playAndRecord,
                 mode: .default,

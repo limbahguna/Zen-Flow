@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { logger } from "../lib/logger";
+import { requireAiConsent } from "../lib/aiConsent";
 import { createReportableResponseToken } from "../lib/reportToken";
 
 const router = Router();
@@ -400,7 +401,7 @@ async function callAIProvider(
 // ── POST /api/ai/coach ────────────────────────────────────────────────────────
 const ALLOWED_ROLES = new Set<string>(["user", "assistant"]);
 
-router.post("/ai/coach", async (req, res) => {
+router.post("/ai/coach", requireAiConsent, async (req, res) => {
   // ── Read ALL config at request time ──────────────────────────────────────────
   // This makes the handler testable (tests can set process.env before each call)
   // and also works correctly in production where env vars are set before startup.

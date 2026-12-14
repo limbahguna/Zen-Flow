@@ -47,7 +47,7 @@ afterEach(() => {
 
 describe("POST /api/ai/journal-sentiment", () => {
   it("rejects unauthenticated requests", async () => {
-    const res = await request.post("/api/ai/journal-sentiment").send({ situation: "A hard day" });
+    const res = await request.post("/api/ai/journal-sentiment").set("X-AI-Consent", "1").send({ situation: "A hard day" });
     expect(res.status).toBe(401);
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -58,6 +58,7 @@ describe("POST /api/ai/journal-sentiment", () => {
     vi.stubGlobal("fetch", fetchMock);
     const res = await request
       .post("/api/ai/journal-sentiment")
+      .set("X-AI-Consent", "1")
       .set("Authorization", "Bearer token")
       .send({ situation: "A hard day", language: "en" });
     expect(res.status).toBe(429);
@@ -72,6 +73,7 @@ describe("POST /api/ai/journal-sentiment", () => {
     })));
     const res = await request
       .post("/api/ai/journal-sentiment")
+      .set("X-AI-Consent", "1")
       .set("Authorization", "Bearer token")
       .send({ situation: "I felt rushed", trigger: "The deadline", reframe: "One task is enough", language: "en" });
     expect(res.status).toBe(200);

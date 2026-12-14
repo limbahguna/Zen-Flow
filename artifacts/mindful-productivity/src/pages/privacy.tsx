@@ -1,6 +1,11 @@
 import { useLocation } from "wouter";
 import { ArrowLeft, Shield } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAiProvider } from "@/hooks/useAiProvider";
+
+function SubHeading({ children }: { children: React.ReactNode }) {
+  return <h3 className="pt-1 text-sm font-semibold text-[#C8D5B9]">{children}</h3>;
+}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -14,6 +19,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function PrivacyPage() {
   const [, setLocation] = useLocation();
   const { t } = useLanguage();
+  const aiProvider = useAiProvider(true);
+  const providerName = aiProvider.name ?? t("ai.consent.provider.unknown");
 
   return (
     <div className="min-h-screen bg-background">
@@ -62,8 +69,44 @@ export default function PrivacyPage() {
 
         <Section title={t("privacy.section.ai")}>
           <p>{t("privacy.ai.intro")}</p>
+
+          <SubHeading>{t("privacy.ai.provider.heading")}</SubHeading>
+          <p data-testid="privacy-ai-provider">{t("ai.consent.provider.line", { provider: providerName })}</p>
+
+          <SubHeading>{t("privacy.ai.data.heading")}</SubHeading>
+          <ul className="list-disc list-inside space-y-1 ml-1" data-testid="privacy-ai-data">
+            <li>{t("ai.consent.sent.messages")}</li>
+            <li>{t("ai.consent.sent.talk")}</li>
+            <li>{t("ai.consent.sent.companion")}</li>
+            <li>{t("ai.consent.sent.journal")}</li>
+          </ul>
+          <p>{t("ai.consent.notsent")}</p>
+          <p>{t("privacy.ai.collect")}</p>
+
+          <SubHeading>{t("privacy.ai.uses.heading")}</SubHeading>
+          <p>{t("privacy.ai.uses.body")}</p>
+
+          <SubHeading>{t("privacy.ai.protection.heading")}</SubHeading>
+          {aiProvider.provider ? (
+            <p>{t(`ai.consent.note.${aiProvider.provider}`)}</p>
+          ) : (
+            <>
+              <p>{t("ai.consent.note.openai")}</p>
+              <p>{t("ai.consent.note.deepseek")}</p>
+            </>
+          )}
+          <p>{t("privacy.ai.protection.common")}</p>
+
+          <SubHeading>{t("privacy.ai.retention.heading")}</SubHeading>
+          <p>{t("privacy.ai.retention.body")}</p>
+
+          <SubHeading>{t("privacy.ai.voice.heading")}</SubHeading>
+          <p data-testid="privacy-ai-voice">{t("ai.consent.sent.voice")}</p>
+
+          <SubHeading>{t("privacy.ai.withdraw.heading")}</SubHeading>
+          <p>{t("privacy.ai.withdraw.body")}</p>
+
           <ul className="list-disc list-inside space-y-1 ml-1">
-            <li>{t("privacy.ai.thirdparty")}</li>
             <li>{t("privacy.ai.notpro")}</li>
             <li>{t("privacy.ai.optional")}</li>
           </ul>
@@ -72,7 +115,8 @@ export default function PrivacyPage() {
         <Section title={t("privacy.section.thirdparty")}>
           <ul className="list-disc list-inside space-y-1 ml-1">
             <li>{t("privacy.thirdparty.supabase")}</li>
-            <li>{t("privacy.thirdparty.ai")}</li>
+            <li>{t("privacy.thirdparty.ai", { provider: providerName })}</li>
+            <li>{t("privacy.thirdparty.apple")}</li>
           </ul>
         </Section>
 

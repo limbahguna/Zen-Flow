@@ -1,5 +1,6 @@
 import supabase from "@/lib/supabase";
 import { appApiUrl } from "@/lib/apiRuntime";
+import { aiConsentHeaders } from "@/lib/aiConsent";
 import { clampMemory } from "./memory";
 
 export interface CurhatChatMessage {
@@ -106,6 +107,7 @@ export async function sendCurhatMessage(input: {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${input.accessToken}`,
+      ...aiConsentHeaders(),
     },
     body: JSON.stringify({
       session_id: input.sessionId,

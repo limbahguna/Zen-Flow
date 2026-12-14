@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import { saveJournalSentimentConsent } from "@/hooks/useStressCheck";
+import { useAiConsent } from "@/components/AiConsentDialog";
 
 function storedConsent(): boolean {
   try {
@@ -16,9 +17,12 @@ export function StressConsentSettings() {
   const { t } = useLanguage();
   const [consent, setConsent] = useState(storedConsent);
   const [pending, setPending] = useState(false);
+  const { requestConsent } = useAiConsent();
 
   async function onChange(next: boolean) {
     if (!user?.id) return;
+    // Journal tone sends journal text to the AI provider, so ask for that permission first.
+    if (next && !(await requestConsent())) return;
     setConsent(next);
     setPending(true);
     try {

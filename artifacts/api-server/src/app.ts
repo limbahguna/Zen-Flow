@@ -73,7 +73,7 @@ export function createApp(options: { publicDir?: string | null } = {}): Express 
           callback(new Error("CORS: origin not permitted"));
         }
       },
-      allowedHeaders: ["Content-Type", "Authorization"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-AI-Consent"],
       credentials: true,
     }),
   );

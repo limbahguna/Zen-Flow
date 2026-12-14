@@ -32,6 +32,18 @@ describe("iOS UIScene lifecycle (iOS 27 SDK requirement)", () => {
     expect(plist).not.toContain("UIRequiresFullScreen");
   });
 
+  it("declares no background modes (App Review 2.5.4: no background audio)", () => {
+    const plist = readProjectFile(INFO_PLIST);
+    expect(plist).not.toContain("UIBackgroundModes");
+    expect(plist).not.toMatch(/<string>audio<\/string>/);
+  });
+
+  it("describes microphone and speech use accurately (Apple Speech, text only to the AI provider)", () => {
+    const plist = readProjectFile(INFO_PLIST);
+    expect(plist).toContain("Apple's speech recognition");
+    expect(plist).not.toContain("is not uploaded");
+  });
+
   it("has a SceneDelegate that builds the Capacitor bridge and forwards URLs", () => {
     expect(existsSync(resolve(process.cwd(), SCENE_DELEGATE))).toBe(true);
     const swift = readProjectFile(SCENE_DELEGATE);

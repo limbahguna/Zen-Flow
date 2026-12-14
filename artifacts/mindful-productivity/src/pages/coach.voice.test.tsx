@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LanguageProvider } from "@/context/LanguageContext";
+import { grantAiConsent } from "@/lib/aiConsent";
 
 const subscription = vi.hoisted(() => ({
   remainingThisMonth: 7,
@@ -62,6 +63,7 @@ function renderCoach() {
 beforeEach(async () => {
   cleanup();
   localStorage.clear();
+  grantAiConsent("coach-user");
   subscription.remainingThisMonth = 7;
   messages.list = [];
   messages.setMessages.mockReset();
@@ -118,6 +120,7 @@ describe("Companion voice", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/ai/coach");
+    expect(fetchMock.mock.calls[0]?.[1]?.headers["X-AI-Consent"]).toBe("1");
     expect(body.history.at(-1).content).toContain("quiet minute");
     expect(speak).not.toHaveBeenCalled();
   });

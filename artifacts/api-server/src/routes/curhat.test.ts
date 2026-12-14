@@ -40,6 +40,7 @@ describe("POST /api/ai/curhat", () => {
     app.use("/api", curhatRouter);
     const res = await request(app)
       .post("/api/ai/curhat")
+      .set("X-AI-Consent", "1")
       .set("Authorization", "Bearer token")
       .send({ message: "Aku ingin bunuh diri", language: "id", persist: false, history: [] });
     expect(res.status).toBe(200);

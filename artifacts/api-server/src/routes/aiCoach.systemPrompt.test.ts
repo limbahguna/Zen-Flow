@@ -83,6 +83,7 @@ async function captureSystemPrompt(language = "en"): Promise<string> {
 
   const res = await request
     .post("/api/ai/coach")
+    .set("X-AI-Consent", "1")
     .set("Authorization", "Bearer test-bearer")
     .send({
       history: [{ role: "user", content: "I feel overwhelmed today." }],

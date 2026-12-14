@@ -5,6 +5,8 @@ import { useAnxietyChecks } from "@/hooks/useAnxietyChecks";
 import { useJournal } from "@/hooks/useJournal";
 import { useIntentions } from "@/hooks/useIntentions";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAiConsent } from "@/components/AiConsentDialog";
+import { aiConsentHeaders } from "@/lib/aiConsent";
 import { listTasks } from "@/lib/tasks";
 import { appApiUrl } from "@/lib/apiRuntime";
 import supabase from "@/lib/supabase";
@@ -65,6 +67,7 @@ export function useStressCheck() {
   const { language } = useLanguage();
   const client = useQueryClient();
   const userId = user?.id ?? "";
+  const { granted: aiConsentGranted } = useAiConsent();
   const zone = deviceTimeZone();
   const today = localDateKey(zone);
   const start = shiftLocalDate(today, -(RANGE_DAYS - 1));
@@ -240,6 +243,8 @@ export function useStressCheck() {
   useEffect(() => {
     if (!userId || !session?.access_token || !latestJournal) return;
     if (!journalSentimentRequestAllowed(consent, cachedSentiment)) return;
+    // The journal text goes to a third-party AI service, so it also needs the in-app AI permission.
+    if (!aiConsentGranted) return;
     const key = `${userId}:${today}:${latestJournal.id}`;
     if (lastSentimentKey === key) return;
     lastSentimentKey = key;
@@ -250,6 +255,7 @@ export function useStressCheck() {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${session.access_token}`,
+            ...aiConsentHeaders(),
           },
           body: JSON.stringify({
             language,
@@ -272,7 +278,7 @@ export function useStressCheck() {
         // A failed tone estimate is skipped. The score stands without it.
       }
     })();
-  }, [userId, session?.access_token, consent, cachedSentiment, latestJournal, today, language, model, client]);
+  }, [userId, session?.access_token, consent, aiConsentGranted, cachedSentiment, latestJournal, today, language, model, client]);
 
   const views: StressDayView[] = (model?.days ?? []).map(({ localDate, score, level, confidence, recommendationKeys, components }) => ({
     localDate,

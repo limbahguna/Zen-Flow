@@ -176,5 +176,6 @@ describe("OPTIONS preflight response headers", () => {
     ).toLowerCase();
     expect(allowedHeaders).toContain("authorization");
     expect(allowedHeaders).toContain("content-type");
+    expect(allowedHeaders).toContain("x-ai-consent");
   });
 });

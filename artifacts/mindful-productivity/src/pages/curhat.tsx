@@ -5,6 +5,8 @@ import { BottomNav } from "@/components/BottomNav";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useCompanionVoice } from "@/hooks/useCompanionVoice";
+import { useAiConsent } from "@/components/AiConsentDialog";
+import { isCrisisMessage } from "@/lib/curhat/crisis";
 import { formatVoiceElapsed } from "@/lib/companionVoice";
 import { useStressCheck } from "@/hooks/useStressCheck";
 import { listMoodCheckIns } from "@/lib/moodCheckins";
@@ -59,6 +61,9 @@ export default function CurhatPage() {
   const { user, session } = useAuth();
   const [, setLocation] = useLocation();
   const stress = useStressCheck();
+  const aiConsent = useAiConsent();
+  const aiConsentRef = useRef(aiConsent);
+  aiConsentRef.current = aiConsent;
   const endLoopRef = useRef<(notice: LoopNotice | null) => void>(() => undefined);
   const voice = useCompanionVoice({
     language,
@@ -151,7 +156,21 @@ export default function CurhatPage() {
     const trimmed = text.trim();
     const token = tokenRef.current;
     if (!trimmed || sendingRef.current || !token) return null;
+    // Safety first: a crisis message always gets the helplines, with or without AI consent.
+    if (!aiConsentRef.current.granted && isCrisisMessage(trimmed)) {
+      setCrisis(true);
+      return null;
+    }
+    // Nothing is sent to the AI provider until the user has allowed it.
     sendingRef.current = true;
+    setSending(true);
+    const allowed = await aiConsentRef.current.requestConsent();
+    if (!allowed) {
+      sendingRef.current = false;
+      setSending(false);
+      setError(t("ai.consent.required"));
+      return null;
+    }
     setSending(true);
     setError(null);
     const userMsg: CurhatChatMessage = { id: newId(), role: "user", content: trimmed };

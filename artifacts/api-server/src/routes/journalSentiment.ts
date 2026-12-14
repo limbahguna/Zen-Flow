@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireAiConsent } from "../lib/aiConsent";
 import { createClient } from "@supabase/supabase-js";
 import { logger } from "../lib/logger";
 
@@ -47,7 +48,7 @@ function parseDistress(raw: string): number | null {
   return Math.round(value);
 }
 
-router.post("/ai/journal-sentiment", async (req, res) => {
+router.post("/ai/journal-sentiment", requireAiConsent, async (req, res) => {
   const supabaseUrl = process.env.SUPABASE_URL ?? "";
   const supabaseAnonKey = process.env.SUPABASE_ANON_KEY ?? "";
   const rawProvider = (process.env.AI_PROVIDER ?? "").trim().toLowerCase();

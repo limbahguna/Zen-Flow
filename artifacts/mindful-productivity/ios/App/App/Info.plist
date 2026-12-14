@@ -53,13 +53,9 @@
 		</dict>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>KindEase uses the microphone so you can talk to the in-app companion. Speech is processed on this device and is not uploaded.</string>
+	<string>KindEase uses the microphone only while you dictate, so you can talk to the in-app companion without typing.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>KindEase converts speech to text on this device so you can talk to the in-app companion without typing.</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>audio</string>
-	</array>
+	<string>KindEase uses Apple's speech recognition to turn your voice into text. It works on the device when your device and language support it; otherwise Apple may process the audio. Only the text, never the audio, is sent to our AI provider, and only after you allow it.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

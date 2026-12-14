@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/context/LanguageContext";
+import { grantAiConsent } from "@/lib/aiConsent";
 
 const sent = vi.hoisted(() => ({
   calls: [] as Array<{ message: string; history: Array<{ role: string; content: string }> }>,
@@ -114,6 +115,7 @@ beforeEach(() => {
   cleanup();
   HTMLElement.prototype.scrollTo = () => undefined;
   localStorage.clear();
+  grantAiConsent("talk-user");
   sent.calls = [];
   sent.result = { reply: "Take a breath.", action: null, crisis: false, remaining: 5, error: undefined };
   spoken.length = 0;

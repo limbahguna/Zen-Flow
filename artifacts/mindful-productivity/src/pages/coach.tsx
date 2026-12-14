@@ -14,6 +14,8 @@ import type { LanguageCode } from "@/lib/translations";
 import { useToast } from "@/hooks/use-toast";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { useCompanionVoice } from "@/hooks/useCompanionVoice";
+import { useAiConsent } from "@/components/AiConsentDialog";
+import { aiConsentHeaders } from "@/lib/aiConsent";
 import { formatVoiceElapsed } from "@/lib/companionVoice";
 import { useSubscription } from "@/hooks/useSubscription";
 import { trackEvent } from "@/lib/analytics";
@@ -94,6 +96,7 @@ export default function CoachPage() {
   const { data: entries } = useJournal();
   const { language, t }   = useLanguage();
   const { data: subscription } = useSubscription();
+  const { requestConsent } = useAiConsent();
 
   const uid = user?.id ?? "";
   const { messages, setMessages } = useCoachContext();
@@ -278,6 +281,8 @@ export default function CoachPage() {
     if (!session?.access_token) { setError(t("coach.error.signin")); return; }
     if (remaining !== null && remaining <= 0) { setError(t("coach.error.limit")); return; }
     if (hasCrisisKeywords(trimmed)) { setCrisisModal(true); return; }
+    // Nothing is sent to the AI provider until the user has allowed it.
+    if (!(await requestConsent())) { setError(t("ai.consent.required")); return; }
 
     const userMsg: Message = { id: crypto.randomUUID(), role: "user", content: trimmed };
     const history = [...messages, userMsg];
@@ -289,6 +294,7 @@ export default function CoachPage() {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
+          ...aiConsentHeaders(),
         },
         body: JSON.stringify({
           // No systemPrompt — assembled server-side from userContext
@@ -330,7 +336,7 @@ export default function CoachPage() {
     } finally {
       setTyping(false);
     }
-  }, [messages, remaining, typing, userContext, session, t, voice.speak, voice.stopSpeaking]);
+  }, [messages, remaining, typing, userContext, session, t, voice.speak, voice.stopSpeaking, requestConsent]);
 
   const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); void sendMessage(input); };
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(input); } };

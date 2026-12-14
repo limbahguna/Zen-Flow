@@ -7,6 +7,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { MovementReminderSettings } from "@/components/MovementReminderSettings";
 import { DailyRhythmSettings } from "@/components/DailyRhythmSettings";
 import { StressConsentSettings } from "@/components/StressConsentSettings";
+import { AiConsentSettings } from "@/components/AiConsentSettings";
 import { MovementSession } from "@/components/MovementSession";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
@@ -336,6 +337,7 @@ export default function ProfilePage() {
 
         {/* ── Daily Rhythm + Movement Reminder ────────────────────────── */}
         <DailyRhythmSettings />
+        <AiConsentSettings />
         <StressConsentSettings />
         <MovementReminderSettings onStartSession={() => setMovementSessionOpen(true)} />
 
