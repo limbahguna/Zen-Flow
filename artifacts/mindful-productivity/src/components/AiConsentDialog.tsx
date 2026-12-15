@@ -16,6 +16,7 @@ import {
   grantAiConsent,
   hasAiConsent,
   openPrivacyPolicy,
+  recordAiConsentDeclined,
   withdrawAiConsent,
 } from "@/lib/aiConsent";
 
@@ -79,6 +80,11 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
     settle(Boolean(userId));
   }, [settle, userId]);
 
+  const onDeny = useCallback(() => {
+    if (userId) recordAiConsentDeclined(userId);
+    settle(false);
+  }, [settle, userId]);
+
   // The tick state re-renders this provider on every consent change, so `granted` is current.
   const granted = hasAiConsent(userId);
   const value = useMemo<AiConsentContextValue>(
@@ -89,7 +95,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   return (
     <AiConsentContext.Provider value={value}>
       {children}
-      {open ? <AiConsentDialog onAllow={onAllow} onDeny={() => settle(false)} /> : null}
+      {open ? <AiConsentDialog onAllow={onAllow} onDeny={onDeny} /> : null}
     </AiConsentContext.Provider>
   );
 }
@@ -112,93 +118,124 @@ export function useAiConsent(): AiConsentContextValue {
   };
 }
 
-function AiConsentDialog({ onAllow, onDeny }: { onAllow: () => void; onDeny: () => void }) {
+function Section({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+  return (
+    <section className="mt-5" data-testid={testId}>
+      <h3 className="text-sm font-semibold text-[#E8EDE3]">{title}</h3>
+      <div className="mt-1.5 text-sm leading-relaxed text-[#A3B197]">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * The full disclosure: who receives the data (named company), what is sent per
+ * feature, why, that it is not used for training, and the Allow / Don't allow choice.
+ * Rendered full screen, both as a modal and inline by AiFeatureGate.
+ */
+export function AiConsentScreen({
+  onAllow,
+  onDeny,
+  mode = "modal",
+}: {
+  onAllow: () => void;
+  onDeny: () => void;
+  mode?: "modal" | "inline";
+}) {
   const { t } = useLanguage();
   const providerState = useAiProvider(true);
-  const ready = providerState.status === "ready" && providerState.name !== null;
   const allowRef = useRef<HTMLButtonElement>(null);
+  const provider = providerState.name;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     return () => previous?.focus?.();
   }, []);
 
-  const providerLine = ready
-    ? t("ai.consent.provider.line", { provider: providerState.name ?? "" })
-    : null;
-
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4"
-      data-testid="ai-consent-overlay"
+      className={
+        mode === "modal"
+          ? "fixed inset-0 z-[100] flex justify-center bg-[#141814]"
+          : "flex min-h-screen justify-center bg-[#141814]"
+      }
+      data-testid={mode === "modal" ? "ai-consent-overlay" : "ai-consent-inline"}
     >
       <div
-        role="dialog"
-        aria-modal="true"
+        role={mode === "modal" ? "dialog" : "region"}
+        aria-modal={mode === "modal" ? "true" : undefined}
         aria-labelledby="ai-consent-title"
-        className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-3xl border border-[#2D3A2E] bg-[#1A201A] text-start shadow-xl sm:rounded-3xl"
+        className="safe-top flex h-full min-h-0 w-full max-w-2xl flex-col text-start"
         data-testid="ai-consent-dialog"
       >
-        <div className="overflow-y-auto px-5 pb-3 pt-6">
-          <h2 id="ai-consent-title" className="font-heading text-lg font-bold text-[#E8EDE3]">
-            {t("ai.consent.title")}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-8 sm:px-8">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#8FA680]">
+            {t("ai.consent.screen.kicker")}
+          </p>
+          <h2 id="ai-consent-title" className="mt-2 font-heading text-2xl font-bold text-[#E8EDE3]">
+            {t("ai.consent.screen.title", { provider })}
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#A3B197]">{t("ai.consent.intro")}</p>
+          <p className="mt-3 text-sm leading-relaxed text-[#A3B197]">{t("ai.consent.screen.intro")}</p>
 
-          <section className="mt-4 rounded-2xl border border-[#3D4D35] bg-[#2D3A2E] p-3" data-testid="ai-consent-provider">
+          <section
+            className="mt-5 rounded-2xl border border-[#8FA680]/50 bg-[#2D3A2E] p-4"
+            data-testid="ai-consent-provider"
+          >
             <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8FA680]">
               {t("ai.consent.provider.label")}
             </h3>
-            {providerState.status === "loading" ? (
-              <p className="mt-1 text-sm text-[#E8EDE3]">{t("ai.consent.provider.loading")}</p>
-            ) : null}
-            {providerState.status === "error" || (ready === false && providerState.status === "ready") ? (
-              <div className="mt-1 space-y-2">
-                <p className="text-sm text-[#E8EDE3]" role="alert">{t("ai.consent.provider.error")}</p>
-                <button
-                  type="button"
-                  onClick={providerState.retry}
-                  className="tap-44 rounded-lg border border-[#3D4D35] px-3 py-1.5 text-sm text-[#C8D5B9]"
-                  data-testid="ai-consent-retry"
-                >
-                  {t("ai.consent.provider.retry")}
-                </button>
+            <p className="mt-1 text-lg font-semibold text-[#E8EDE3]" data-testid="ai-consent-provider-name">
+              {provider}
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-[#C8D5B9]">
+              {providerState.provider === "openai"
+                ? t("ai.consent.screen.who", { provider })
+                : t("ai.consent.provider.line", { provider })}
+            </p>
+          </section>
+
+          <Section title={t("ai.consent.screen.perfeature")} testId="ai-consent-sent">
+            <div className="space-y-3">
+              <div data-testid="ai-consent-feature-talk">
+                <p className="font-medium text-[#C8D5B9]">{t("ai.consent.feature.talk")}</p>
+                <ul className="mt-1 list-disc space-y-1 ps-5">
+                  <li>{t("ai.consent.sent.messages")}</li>
+                  <li>{t("ai.consent.sent.talk")}</li>
+                </ul>
               </div>
-            ) : null}
-            {providerLine ? (
-              <p className="mt-1 text-sm font-medium text-[#E8EDE3]" data-testid="ai-consent-provider-name">
-                {providerLine}
-              </p>
-            ) : null}
-          </section>
+              <div data-testid="ai-consent-feature-companion">
+                <p className="font-medium text-[#C8D5B9]">{t("ai.consent.feature.companion")}</p>
+                <ul className="mt-1 list-disc space-y-1 ps-5">
+                  <li>{t("ai.consent.sent.messages")}</li>
+                  <li>{t("ai.consent.sent.companion")}</li>
+                </ul>
+              </div>
+              <div data-testid="ai-consent-feature-journal">
+                <p className="font-medium text-[#C8D5B9]">{t("ai.consent.feature.journal")}</p>
+                <ul className="mt-1 list-disc space-y-1 ps-5">
+                  <li>{t("ai.consent.sent.journal")}</li>
+                </ul>
+              </div>
+              <p>{t("ai.consent.sent.voice")}</p>
+              <p className="font-medium text-[#C8D5B9]">{t("ai.consent.notsent")}</p>
+            </div>
+          </Section>
 
-          <section className="mt-4">
-            <h3 className="text-sm font-semibold text-[#E8EDE3]">{t("ai.consent.sent.title")}</h3>
-            <ul className="mt-1 list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-[#A3B197]" data-testid="ai-consent-sent">
-              <li>{t("ai.consent.sent.messages")}</li>
-              <li>{t("ai.consent.sent.talk")}</li>
-              <li>{t("ai.consent.sent.companion")}</li>
-              <li>{t("ai.consent.sent.journal")}</li>
-              <li>{t("ai.consent.sent.voice")}</li>
-            </ul>
-            <p className="mt-2 text-sm font-medium text-[#C8D5B9]">{t("ai.consent.notsent")}</p>
-          </section>
+          <Section title={t("ai.consent.screen.purpose.title")}>
+            <p>{t("ai.consent.screen.purpose")}</p>
+          </Section>
 
-          <section className="mt-4">
-            <h3 className="text-sm font-semibold text-[#E8EDE3]">{t("ai.consent.why.title")}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-[#A3B197]">{t("ai.consent.why.body")}</p>
-          </section>
+          <Section title={t(providerState.provider === "openai" ? "ai.consent.screen.training.title" : "ai.consent.protect.title")}>
+            <p data-testid="ai-consent-note">
+              {providerState.provider === "openai"
+                ? t("ai.consent.screen.training.openai")
+                : t(`ai.consent.note.${providerState.provider}`)}
+            </p>
+          </Section>
 
-          {providerState.provider ? (
-            <section className="mt-4">
-              <h3 className="text-sm font-semibold text-[#E8EDE3]">{t("ai.consent.protect.title")}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#A3B197]" data-testid="ai-consent-note">
-                {t(`ai.consent.note.${providerState.provider}`)}
-              </p>
-            </section>
-          ) : null}
-
-          <p className="mt-4 text-xs leading-relaxed text-[#7A8A72]">{t("ai.consent.footer")}</p>
+          <p className="mt-5 text-sm leading-relaxed text-[#C8D5B9]" data-testid="ai-consent-choice">
+            {t("ai.consent.screen.choice")}
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-[#7A8A72]">{t("ai.consent.footer")}</p>
           <button
             type="button"
             onClick={() => void openPrivacyPolicy()}
@@ -209,7 +246,7 @@ function AiConsentDialog({ onAllow, onDeny }: { onAllow: () => void; onDeny: () 
           </button>
         </div>
 
-        <div className="flex gap-3 border-t border-[#2D3A2E] px-5 py-4">
+        <div className="safe-bottom flex gap-3 border-t border-[#2D3A2E] bg-[#141814] px-5 py-4 sm:px-8">
           <button
             type="button"
             onClick={onDeny}
@@ -222,8 +259,7 @@ function AiConsentDialog({ onAllow, onDeny }: { onAllow: () => void; onDeny: () 
             ref={allowRef}
             type="button"
             onClick={onAllow}
-            disabled={!ready}
-            className="tap-44 flex-1 rounded-xl bg-[#8FA680] px-4 py-3 text-sm font-semibold text-[#141814] disabled:opacity-40"
+            className="tap-44 flex-1 rounded-xl bg-[#8FA680] px-4 py-3 text-sm font-semibold text-[#141814]"
             data-testid="ai-consent-allow"
           >
             {t("ai.consent.allow")}
@@ -232,4 +268,8 @@ function AiConsentDialog({ onAllow, onDeny }: { onAllow: () => void; onDeny: () 
       </div>
     </div>
   );
+}
+
+function AiConsentDialog({ onAllow, onDeny }: { onAllow: () => void; onDeny: () => void }) {
+  return <AiConsentScreen mode="modal" onAllow={onAllow} onDeny={onDeny} />;
 }

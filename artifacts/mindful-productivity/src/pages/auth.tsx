@@ -26,7 +26,7 @@ import { isRTL } from "@/lib/translations";
 import { webAuthText, type WebAuthLanguage } from "@/lib/webAuthCopy";
 
 export default function AuthPage() {
-  const { signIn, signUp, user, loading: authLoading } = useAuth();
+  const { signIn, signUp, user, loading: authLoading, continueAsGuest } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { language, setLanguage, t: translate } = useLanguage();
@@ -442,6 +442,22 @@ export default function AuthPage() {
               </TabsContent>
             </div>
           </Tabs>
+        </div>
+
+        {/* Guest mode (App Store 5.1.1(v)): non-account features work without registering. */}
+        <div className="text-center" data-testid="guest-entry">
+          <button
+            type="button"
+            onClick={() => {
+              continueAsGuest();
+              setLocation("/dashboard");
+            }}
+            className="tap-44 w-full rounded-xl border border-[#3D4D35] px-4 py-3 text-sm font-medium text-[#C8D5B9] hover:bg-[#1E241E]"
+            data-testid="button-continue-guest"
+          >
+            {translate("auth.guest.button")}
+          </button>
+          <p className="mt-2 text-xs leading-relaxed text-[#7A8A72]">{translate("auth.guest.hint")}</p>
         </div>
       </div>
     </div>

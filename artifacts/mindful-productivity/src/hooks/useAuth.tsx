@@ -1,6 +1,12 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import supabase from "../lib/supabase";
+import {
+  GUEST_MODE_EVENT,
+  disableGuestMode,
+  enableGuestMode,
+  isGuestModeEnabled,
+} from "../lib/guestMode";
 
 export type SignUpOutcome = "signed_in" | "confirmation_required" | "already_registered";
 
@@ -14,6 +20,10 @@ interface AuthContextType {
     password: string,
   ) => Promise<{ error: any; outcome?: SignUpOutcome }>;
   signOut: () => Promise<{ error: any }>;
+  /** True when nobody is signed in and the user chose "Continue without an account". */
+  isGuest: boolean;
+  continueAsGuest: () => void;
+  leaveGuestMode: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -22,6 +32,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [guestFlag, setGuestFlag] = useState<boolean>(() => isGuestModeEnabled());
+
+  useEffect(() => {
+    const refresh = () => setGuestFlag(isGuestModeEnabled());
+    window.addEventListener(GUEST_MODE_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(GUEST_MODE_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
 
   useEffect(() => {
     // Use onAuthStateChange as the single source of truth for initial session.
@@ -33,6 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       setUser(session?.user ?? null);
+      // Signing in ends guest mode; guest entries stay on the device until imported.
+      if (session?.user && isGuestModeEnabled()) disableGuestMode();
       setLoading(false);
     });
 
@@ -67,8 +90,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error };
   };
 
+  const continueAsGuest = () => {
+    enableGuestMode();
+    setGuestFlag(true);
+  };
+
+  const leaveGuestMode = () => {
+    disableGuestMode();
+    setGuestFlag(false);
+  };
+
+  const isGuest = !user && guestFlag;
+
   return (
-    <AuthContext.Provider value={{ session, user, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider
+      value={{ session, user, loading, signIn, signUp, signOut, isGuest, continueAsGuest, leaveGuestMode }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -17,22 +17,22 @@ function RoutePending() {
 }
 
 export default function HomeRoute() {
-  const { user, loading } = useAuth();
+  const { user, loading, isGuest } = useAuth();
   const [, setLocation] = useLocation();
   const native = Capacitor.isNativePlatform();
 
   useEffect(() => {
     if (loading) return;
-    if (user) {
+    if (user || isGuest) {
       setLocation("/dashboard");
       return;
     }
     if (native) {
       setLocation("/auth");
     }
-  }, [user, loading, native, setLocation]);
+  }, [user, isGuest, loading, native, setLocation]);
 
-  if (loading || user || native) {
+  if (loading || user || isGuest || native) {
     return <RoutePending />;
   }
 

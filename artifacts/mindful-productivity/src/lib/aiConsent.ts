@@ -64,6 +64,40 @@ export function withdrawAiConsent(userId: string): void {
   notifyChanged();
 }
 
+// ── "Don't allow" decision (so the first-run screen is shown once, not on every launch) ──
+const DECISION_PREFIX = "kindease_ai_consent_decision";
+
+export function aiConsentDecisionKey(userId: string): string {
+  return `${DECISION_PREFIX}:${userId}`;
+}
+
+/** Records that the user saw the consent screen and tapped "Don't allow". */
+export function recordAiConsentDeclined(userId: string): void {
+  try {
+    localStorage.setItem(
+      aiConsentDecisionKey(userId),
+      JSON.stringify({ version: AI_CONSENT_VERSION, declinedAt: new Date().toISOString() }),
+    );
+  } catch {
+    // ignore
+  }
+  notifyChanged();
+}
+
+/** True when the user already answered the current consent screen (Allow or Don't allow). */
+export function hasAiConsentDecision(userId: string | null | undefined): boolean {
+  if (!userId) return false;
+  if (hasAiConsent(userId)) return true;
+  try {
+    const raw = localStorage.getItem(aiConsentDecisionKey(userId));
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    return typeof parsed.version === "number" && parsed.version >= AI_CONSENT_VERSION;
+  } catch {
+    return false;
+  }
+}
+
 /** Header sent with every AI request. Only call this after consent was confirmed. */
 export function aiConsentHeaders(): Record<string, string> {
   return { [AI_CONSENT_HEADER]: String(AI_CONSENT_VERSION) };
@@ -76,6 +110,13 @@ export const AI_PROVIDER_NAMES: Record<AiProviderId, string> = {
   openai: "OpenAI, L.L.C.",
   deepseek: "DeepSeek (Hangzhou DeepSeek Artificial Intelligence Co., Ltd., China)",
 };
+
+/**
+ * The production server is configured with AI_PROVIDER=openai. The consent screen
+ * names this provider immediately and never waits on the network, so it is always
+ * explicit about who receives the data (App Review 5.1.1(i) / 5.1.2(i)).
+ */
+export const DEFAULT_AI_PROVIDER: AiProviderId = "openai";
 
 export async function fetchAiProvider(): Promise<AiProviderId | null> {
   const res = await fetch(appApiUrl("/api/ai/provider"), { cache: "no-store" });

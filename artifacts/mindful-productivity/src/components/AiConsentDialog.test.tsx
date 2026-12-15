@@ -82,7 +82,7 @@ describe("AI consent screen", () => {
     expect(sent).toContain("journal");
     expect(sent).toContain("Apple's Speech framework");
     expect(dialog.textContent).toContain("Not sent: your name, email address, password or account ID.");
-    expect(screen.getByTestId("ai-consent-note").textContent).toContain("not used to train");
+    expect(screen.getByTestId("ai-consent-note").textContent).toContain("does not use data sent through its API to train");
     expect(screen.getByTestId("ai-consent-privacy-link").textContent).toContain("kindease.app/privacy");
     expect(screen.getByTestId("ai-consent-allow").textContent).toBe("Allow");
     expect(screen.getByTestId("ai-consent-deny").textContent).toBe("Don't allow");
@@ -118,14 +118,38 @@ describe("AI consent screen", () => {
     expect(screen.queryByTestId("ai-consent-dialog")).toBeNull();
   });
 
-  it("cannot be allowed while the provider is unknown", async () => {
+  it("still names OpenAI, L.L.C. when the provider lookup fails", async () => {
     providerResponse = { ok: false, body: {} };
     renderApp();
     fireEvent.click(screen.getByTestId("trigger"));
-    await screen.findByTestId("ai-consent-retry");
-    expect((screen.getByTestId("ai-consent-allow") as HTMLButtonElement).disabled).toBe(true);
+    await screen.findByTestId("ai-consent-dialog");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.getByTestId("ai-consent-provider-name").textContent).toBe("OpenAI, L.L.C.");
+    expect(screen.getByTestId("ai-consent-dialog").textContent).toContain("San Francisco, USA");
+    expect(screen.getByTestId("ai-consent-note").textContent).toContain("does not use data sent through its API to train");
+    expect((screen.getByTestId("ai-consent-allow") as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByTestId("ai-consent-deny"));
     await expect(requested[0]).resolves.toBe(false);
+  });
+
+  it("is a full-screen step that lists the data per feature", async () => {
+    renderApp();
+    fireEvent.click(screen.getByTestId("trigger"));
+    const overlay = await screen.findByTestId("ai-consent-overlay");
+    expect(overlay.className).toContain("inset-0");
+    expect(screen.getByTestId("ai-consent-feature-talk").textContent).toContain("Talk it out");
+    expect(screen.getByTestId("ai-consent-feature-companion").textContent).toContain("AI Companion");
+    expect(screen.getByTestId("ai-consent-feature-journal").textContent).toContain("journal tone");
+    expect(screen.getByTestId("ai-consent-choice").textContent).toContain("nothing is sent");
+  });
+
+  it("records a \"Don't allow\" decision so the first-run screen is not forced again", async () => {
+    renderApp();
+    fireEvent.click(screen.getByTestId("trigger"));
+    fireEvent.click(await screen.findByTestId("ai-consent-deny"));
+    await expect(requested[0]).resolves.toBe(false);
+    expect(localStorage.getItem("kindease_ai_consent_decision:consent-user")).toContain("declinedAt");
+    expect(hasAiConsent("consent-user")).toBe(false);
   });
 
   it("names DeepSeek and its training and location notice when that is the configured provider", async () => {

@@ -1,30 +1,52 @@
 import { useCallback, useEffect, useState } from "react";
-import { AI_PROVIDER_NAMES, fetchAiProvider, type AiProviderId } from "@/lib/aiConsent";
+import {
+  AI_PROVIDER_NAMES,
+  DEFAULT_AI_PROVIDER,
+  fetchAiProvider,
+  type AiProviderId,
+} from "@/lib/aiConsent";
 
-export type AiProviderState =
-  | { status: "loading"; provider: null; name: null }
-  | { status: "error"; provider: null; name: null }
-  | { status: "ready"; provider: AiProviderId | null; name: string | null };
+export interface AiProviderState {
+  /** "loading" while the server is asked; the name is already the default provider. */
+  status: "loading" | "ready" | "error";
+  provider: AiProviderId;
+  name: string;
+  /** True once the server confirmed which provider it calls. */
+  confirmed: boolean;
+}
+
+function fallback(status: AiProviderState["status"]): AiProviderState {
+  return {
+    status,
+    provider: DEFAULT_AI_PROVIDER,
+    name: AI_PROVIDER_NAMES[DEFAULT_AI_PROVIDER],
+    confirmed: false,
+  };
+}
 
 /**
- * Loads which third-party AI provider the server actually calls, so the consent
- * screen and the privacy policy name the real provider.
+ * Names the third-party AI provider in the consent screen, settings and privacy
+ * policy. It starts with the production provider (OpenAI, L.L.C.) so the name is
+ * always visible, and switches only if the server reports a different provider.
  */
 export function useAiProvider(enabled = true): AiProviderState & { retry: () => void } {
-  const [state, setState] = useState<AiProviderState>({ status: "loading", provider: null, name: null });
+  const [state, setState] = useState<AiProviderState>(() => fallback(enabled ? "loading" : "ready"));
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    setState({ status: "loading", provider: null, name: null });
     fetchAiProvider()
       .then((provider) => {
         if (cancelled) return;
-        setState({ status: "ready", provider, name: provider ? AI_PROVIDER_NAMES[provider] : null });
+        if (!provider) {
+          setState(fallback("ready"));
+          return;
+        }
+        setState({ status: "ready", provider, name: AI_PROVIDER_NAMES[provider], confirmed: true });
       })
       .catch(() => {
-        if (!cancelled) setState({ status: "error", provider: null, name: null });
+        if (!cancelled) setState(fallback("error"));
       });
     return () => {
       cancelled = true;

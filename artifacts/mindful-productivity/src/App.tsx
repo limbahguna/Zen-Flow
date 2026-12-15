@@ -47,6 +47,9 @@ import { dailyRhythmCopyFromTranslations } from "@/lib/dailyRhythmCopy";
 import { DailyRhythmPrompt } from "@/components/DailyRhythmPrompt";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { useStressCheck } from "@/hooks/useStressCheck";
+import GuestHomePage from "@/pages/guest-home";
+import { AiFeatureGate, AiConsentFirstRunPrompt } from "@/components/AiFeatureGate";
+import { GuestImportPrompt } from "@/components/GuestImportPrompt";
 import { syncStressNudge } from "@/lib/stressNudge";
 
 function KeyboardInset() {
@@ -167,7 +170,7 @@ function Router() {
       <Route path="/terms" component={TermsPage} />
       <Route path="/crisis" component={CrisisPage} />
       <Route path="/dashboard">
-        <ProtectedRoute>
+        <ProtectedRoute guest={<GuestHomePage />}>
           <DashboardPage />
         </ProtectedRoute>
       </Route>
@@ -178,12 +181,16 @@ function Router() {
       </Route>
       <Route path="/coach">
         <ProtectedRoute>
-          <CoachPage />
+          <AiFeatureGate>
+            <CoachPage />
+          </AiFeatureGate>
         </ProtectedRoute>
       </Route>
       <Route path="/talk">
         <ProtectedRoute>
-          <CurhatPage />
+          <AiFeatureGate>
+            <CurhatPage />
+          </AiFeatureGate>
         </ProtectedRoute>
       </Route>
       <Route path="/curhat">
@@ -220,7 +227,7 @@ function Router() {
         </ProtectedRoute>
       </Route>
       <Route path="/focus">
-        <ProtectedRoute>
+        <ProtectedRoute guest={<FocusPage />}>
           <FocusPage />
         </ProtectedRoute>
       </Route>
@@ -264,6 +271,8 @@ function UserScopedApplication() {
               <DailyRhythmPrompt />
               <StressNudgeSync />
               <Router />
+              <AiConsentFirstRunPrompt />
+              <GuestImportPrompt />
             </WouterRouter>
           </CoachProvider>
           <Toaster />
