@@ -1,8 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { Bot, Leaf, Moon, NotebookPen, Sparkles, Timer, Wind } from "lucide-react";
+import {
+  Bot,
+  Leaf,
+  Moon,
+  NotebookPen,
+  Sparkles,
+  Timer,
+  Wind,
+} from "lucide-react";
 import { KindEaseMark } from "@/components/KindEaseMark";
+import { StoreBadges } from "@/components/StoreBadges";
 import { useLanguage } from "@/context/LanguageContext";
+import { CONTACT_EMAIL, INSTAGRAM_URL, TIKTOK_URL } from "@/lib/publicLinks";
 import type { LanguageCode } from "@/lib/translations";
 import {
   LANDING_LANGUAGE_OPTIONS,
@@ -15,7 +25,10 @@ import {
   type LandingLanguage,
 } from "@/lib/landingCopy";
 
-function syncAppLanguage(lang: LandingLanguage, setLanguage: (code: LanguageCode) => void) {
+function syncAppLanguage(
+  lang: LandingLanguage,
+  setLanguage: (code: LanguageCode) => void,
+) {
   if (lang === "en" || lang === "id" || lang === "ja") {
     setLanguage(lang);
   }
@@ -38,7 +51,14 @@ function AuthLink({
 }
 
 const FEATURES: {
-  key: "mood" | "intentions" | "journal" | "practice" | "sleep" | "programs" | "companion";
+  key:
+    | "mood"
+    | "intentions"
+    | "journal"
+    | "practice"
+    | "sleep"
+    | "programs"
+    | "companion";
   icon: typeof Leaf;
 }[] = [
   { key: "mood", icon: Sparkles },
@@ -59,10 +79,125 @@ const primaryCtaClass =
 const secondaryCtaClass =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-[#E8EDE3]/35 bg-transparent px-6 text-sm font-medium text-[#E8EDE3] transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8D5B9]";
 
+const footerLinkClass =
+  "inline-flex rounded-md text-sm text-[#C5D0BB] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8D5B9]";
+
+const footerHeadingClass =
+  "font-sans text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D7E3C8]";
+
+const EXPLORE_LINKS: { key: LandingCopyKey; href: string; testId?: string }[] =
+  [
+    { key: "footer.home", href: "/" },
+    { key: "nav.features", href: "#features" },
+    { key: "nav.how", href: "#how" },
+    { key: "footer.download", href: "#download" },
+    { key: "footer.open", href: "/auth", testId: "landing-footer-open" },
+    { key: "footer.crisis", href: "/crisis" },
+  ];
+
+const FOOTER_FEATURES: {
+  key: LandingCopyKey;
+  href?: string;
+  testId?: string;
+}[] = [
+  { key: "footer.feature.breathing" },
+  { key: "footer.feature.focus" },
+  { key: "footer.feature.mood" },
+  { key: "footer.feature.journal" },
+  { key: "footer.feature.companion" },
+  {
+    key: "footer.feature.crisis",
+    href: "/crisis",
+    testId: "landing-footer-crisis-feature",
+  },
+];
+
+function SiteLink({
+  href,
+  className,
+  testId,
+  children,
+}: {
+  href: string;
+  className: string;
+  testId?: string;
+  children: React.ReactNode;
+}) {
+  if (
+    href.startsWith("#") ||
+    href.startsWith("mailto:") ||
+    href.startsWith("http")
+  ) {
+    const external = href.startsWith("http");
+    return (
+      <a
+        href={href}
+        className={className}
+        data-testid={testId}
+        {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      >
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className} data-testid={testId}>
+      {children}
+    </Link>
+  );
+}
+
+function InstagramIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function TikTokIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.77 1.52V6.76a4.85 4.85 0 0 1-1-.07z" />
+    </svg>
+  );
+}
+
+function storeBadgeCopy(t: (key: LandingCopyKey) => string) {
+  return {
+    appStoreLabel: t("download.appStore"),
+    appStoreKicker: t("download.apple.kicker"),
+    appStoreName: t("download.apple.name"),
+    playLabel: t("download.googlePlay"),
+    playKicker: t("download.google.kicker"),
+    playName: t("download.google.name"),
+  };
+}
+
 export default function LandingPage() {
   const { language: appLanguage, setLanguage } = useLanguage();
   const [lang, setLang] = useState<LandingLanguage>(() =>
-    getStoredLandingLanguage(isLandingLanguage(appLanguage) ? appLanguage : "en"),
+    getStoredLandingLanguage(
+      isLandingLanguage(appLanguage) ? appLanguage : "en",
+    ),
   );
 
   const t = (key: LandingCopyKey) => landingText(lang, key);
@@ -115,9 +250,19 @@ export default function LandingPage() {
             </span>
           </a>
 
-          <nav className="order-3 hidden w-full items-center gap-1 sm:order-none sm:flex sm:w-auto sm:flex-1 sm:justify-center" aria-label="KindEase">
-            <a href="#features" className={linkClass}>{t("nav.features")}</a>
-            <a href="#how" className={linkClass}>{t("nav.how")}</a>
+          <nav
+            className="order-3 hidden w-full items-center gap-1 sm:order-none sm:flex sm:w-auto sm:flex-1 sm:justify-center"
+            aria-label="KindEase"
+          >
+            <a href="#features" className={linkClass}>
+              {t("nav.features")}
+            </a>
+            <a href="#how" className={linkClass}>
+              {t("nav.how")}
+            </a>
+            <a href="#download" className={linkClass}>
+              {t("nav.download")}
+            </a>
           </nav>
 
           <div className="flex items-center justify-between gap-3 sm:ms-auto">
@@ -137,7 +282,10 @@ export default function LandingPage() {
                 </option>
               ))}
             </select>
-            <AuthLink className={`${secondaryCtaClass} min-h-10 px-4 text-sm`} testId="landing-nav-login">
+            <AuthLink
+              className={`${secondaryCtaClass} min-h-10 px-4 text-sm`}
+              testId="landing-nav-login"
+            >
               {t("nav.login")}
             </AuthLink>
           </div>
@@ -169,17 +317,30 @@ export default function LandingPage() {
               <AuthLink className={primaryCtaClass} testId="landing-hero-cta">
                 {t("hero.cta")}
               </AuthLink>
-              <AuthLink className={secondaryCtaClass} testId="landing-hero-login">
+              <AuthLink
+                className={secondaryCtaClass}
+                testId="landing-hero-login"
+              >
                 {t("hero.secondary")}
               </AuthLink>
             </div>
+            <p className="mt-6 text-sm text-[#D5DDCE]">{t("hero.stores")}</p>
+            <StoreBadges
+              idPrefix="landing-hero"
+              className="mt-3"
+              {...storeBadgeCopy(t)}
+            />
           </div>
         </section>
 
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-20 md:grid-cols-[1.1fr_0.9fr] md:px-8">
           <div>
-            <h2 className="font-heading text-3xl font-semibold leading-tight sm:text-4xl">{t("who.title")}</h2>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#B7C4AD]">{t("who.body")}</p>
+            <h2 className="font-heading text-3xl font-semibold leading-tight sm:text-4xl">
+              {t("who.title")}
+            </h2>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#B7C4AD]">
+              {t("who.body")}
+            </p>
           </div>
           <div className="overflow-hidden rounded-[2rem] shadow-[0_24px_80px_rgba(0,0,0,0.35)]">
             <img
@@ -192,16 +353,26 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="features" className="border-y border-white/5 bg-[#101410] px-4 py-20 md:px-8">
+        <section
+          id="features"
+          className="border-y border-white/5 bg-[#101410] px-4 py-20 md:px-8"
+        >
           <div className="mx-auto max-w-6xl">
-            <h2 className="font-heading text-3xl font-semibold sm:text-4xl">{t("features.title")}</h2>
-            <p className="mt-3 max-w-2xl text-[#B7C4AD]">{t("features.lead")}</p>
+            <h2 className="font-heading text-3xl font-semibold sm:text-4xl">
+              {t("features.title")}
+            </h2>
+            <p className="mt-3 max-w-2xl text-[#B7C4AD]">
+              {t("features.lead")}
+            </p>
             <ul className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((feature) => {
                 const Icon = feature.icon;
                 return (
                   <li key={feature.key} className="max-w-sm">
-                    <Icon className="h-5 w-5 text-[#8FA680]" aria-hidden="true" />
+                    <Icon
+                      className="h-5 w-5 text-[#8FA680]"
+                      aria-hidden="true"
+                    />
                     <h3 className="mt-4 font-heading text-xl font-semibold">
                       {t(`features.${feature.key}.title`)}
                     </h3>
@@ -216,27 +387,67 @@ export default function LandingPage() {
         </section>
 
         <section id="how" className="mx-auto max-w-6xl px-4 py-20 md:px-8">
-          <h2 className="font-heading text-3xl font-semibold sm:text-4xl">{t("how.title")}</h2>
+          <h2 className="font-heading text-3xl font-semibold sm:text-4xl">
+            {t("how.title")}
+          </h2>
           <ol className="mt-12 grid gap-10 md:grid-cols-3">
             {(["1", "2", "3"] as const).map((step) => (
               <li key={step} className="relative">
-                <p className="font-heading text-5xl font-semibold text-[#2D3A2E]">{step}</p>
-                <h3 className="mt-3 font-heading text-xl font-semibold">{t(`how.${step}.title`)}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#A3B197]">{t(`how.${step}.body`)}</p>
+                <p className="font-heading text-5xl font-semibold text-[#2D3A2E]">
+                  {step}
+                </p>
+                <h3 className="mt-3 font-heading text-xl font-semibold">
+                  {t(`how.${step}.title`)}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#A3B197]">
+                  {t(`how.${step}.body`)}
+                </p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section className="px-4 pb-20 md:px-8">
+        <section
+          id="download"
+          className="border-y border-white/5 bg-[#101410] px-4 py-20 md:px-8"
+          data-testid="landing-download"
+        >
+          <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#D7E3C8]">
+                {t("download.eyebrow")}
+              </p>
+              <h2 className="mt-4 font-heading text-3xl font-semibold leading-tight sm:text-4xl">
+                {t("download.title")}
+              </h2>
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-[#B7C4AD]">
+                {t("download.body")}
+              </p>
+            </div>
+            <StoreBadges
+              idPrefix="landing-download"
+              className="lg:justify-end"
+              {...storeBadgeCopy(t)}
+            />
+          </div>
+        </section>
+
+        <section className="px-4 pb-20 pt-20 md:px-8">
           <div className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[#1E261E] px-6 py-16 text-center md:px-16">
-            <h2 className="font-heading text-3xl font-semibold sm:text-4xl">{t("close.title")}</h2>
-            <p className="mx-auto mt-4 max-w-xl text-[#B7C4AD]">{t("close.body")}</p>
+            <h2 className="font-heading text-3xl font-semibold sm:text-4xl">
+              {t("close.title")}
+            </h2>
+            <p className="mx-auto mt-4 max-w-xl text-[#B7C4AD]">
+              {t("close.body")}
+            </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <AuthLink className={primaryCtaClass} testId="landing-close-cta">
                 {t("close.cta")}
               </AuthLink>
-              <AuthLink className={`${secondaryCtaClass} border-[#E8EDE3]/20`} testId="landing-close-login">
+              <AuthLink
+                className={`${secondaryCtaClass} border-[#E8EDE3]/20`}
+                testId="landing-close-login"
+              >
                 {t("hero.secondary")}
               </AuthLink>
             </div>
@@ -247,18 +458,131 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-white/5 px-4 py-10 md:px-8">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-          <p className="text-sm text-[#7A8A72]">{t("footer.tagline")}</p>
-          <nav className="flex flex-wrap gap-x-4 gap-y-2" aria-label={t("footer.nav")}>
-            <Link href="/privacy" className={linkClass}>{t("footer.privacy")}</Link>
-            <Link href="/terms" className={linkClass}>{t("footer.terms")}</Link>
-            <Link href="/crisis" className={linkClass}>{t("footer.crisis")}</Link>
-            <Link href="/delete-account" className={linkClass}>{t("footer.account")}</Link>
-            <Link href="/auth" className={linkClass} data-testid="landing-footer-login">
-              {t("footer.login")}
-            </Link>
-          </nav>
+      <footer
+        className="border-t border-white/10 bg-[#101410] px-4 py-14 md:px-8"
+        data-testid="landing-footer"
+      >
+        <div className="mx-auto max-w-6xl">
+          <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.35fr_0.8fr_1.15fr_0.9fr] lg:gap-10">
+            <div>
+              <a
+                href="#landing-main"
+                className="inline-flex items-center gap-2.5 rounded-lg text-[#E8EDE3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8D5B9]"
+              >
+                <KindEaseMark size={40} variant="tile" />
+                <span className="font-heading text-[22px] font-semibold leading-none">
+                  KindEase
+                </span>
+              </a>
+              <p className="mt-5 text-sm font-semibold text-[#E8EDE3]">
+                {t("footer.tagline")}
+              </p>
+              <p className="mt-2 max-w-sm text-sm leading-relaxed text-[#A3B197]">
+                {t("footer.description")}
+              </p>
+            </div>
+
+            <nav
+              aria-label={t("footer.explore")}
+              data-testid="landing-footer-explore"
+            >
+              <h2 className={footerHeadingClass}>{t("footer.explore")}</h2>
+              <ul className="mt-4 space-y-2.5">
+                {EXPLORE_LINKS.map((item) => (
+                  <li key={item.key}>
+                    <SiteLink
+                      href={item.href}
+                      className={footerLinkClass}
+                      testId={item.testId}
+                    >
+                      {t(item.key)}
+                    </SiteLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+
+            <div>
+              <h2 className={footerHeadingClass}>
+                {t("footer.featuresHeading")}
+              </h2>
+              <ul
+                className="mt-4 space-y-2.5"
+                data-testid="landing-footer-features"
+              >
+                {FOOTER_FEATURES.map((item) => (
+                  <li
+                    key={item.key}
+                    className="text-sm leading-relaxed text-[#C5D0BB]"
+                  >
+                    {item.href ? (
+                      <SiteLink
+                        href={item.href}
+                        className={footerLinkClass}
+                        testId={item.testId}
+                      >
+                        {t(item.key)}
+                      </SiteLink>
+                    ) : (
+                      t(item.key)
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <h2 className={footerHeadingClass}>{t("footer.contact")}</h2>
+              <a
+                href={`mailto:${CONTACT_EMAIL}`}
+                className={`${footerLinkClass} mt-4`}
+                data-testid="landing-contact-email"
+                dir="ltr"
+              >
+                {CONTACT_EMAIL}
+              </a>
+              <div className="mt-4 flex gap-2">
+                <a
+                  href={INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t("footer.instagram")}
+                  data-testid="landing-instagram"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-[#E8EDE3] transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8D5B9]"
+                >
+                  <InstagramIcon />
+                </a>
+                <a
+                  href={TIKTOK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t("footer.tiktok")}
+                  data-testid="landing-tiktok"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-[#E8EDE3] transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8D5B9]"
+                >
+                  <TikTokIcon />
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-12 flex flex-col gap-4 border-t border-white/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-[#7A8A72]">{t("footer.copyright")}</p>
+            <nav
+              className="flex flex-wrap gap-x-5 gap-y-2"
+              aria-label={t("footer.nav")}
+            >
+              <Link href="/privacy" className={footerLinkClass}>
+                {t("footer.privacy")}
+              </Link>
+              <Link href="/terms" className={footerLinkClass}>
+                {t("footer.terms")}
+              </Link>
+              <Link href="/delete-account" className={footerLinkClass}>
+                {t("footer.account")}
+              </Link>
+            </nav>
+          </div>
         </div>
       </footer>
     </div>
